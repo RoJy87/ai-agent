@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   setWorkingDir,
+  toolApplyPatch,
   undoLastFileEdit,
   toolEditFile,
   toolInsertLines,
@@ -129,5 +130,72 @@ describe("filesystem: откат правок", () => {
   it("результат write_file содержит diff-статистику", () => {
     const result = toolWriteFile("stat.ts", "a\nb\n");
     expect(result).toContain("+3 -0");
+  });
+});
+
+describe("filesystem: read_file с диапазоном", () => {
+  it("offset/limit читают срез и помечают номера строк", () => {
+    toolWriteFile("range.ts", "l1\nl2\nl3\nl4\nl5\n");
+
+    const slice = toolReadFile("range.ts", 2, 2);
+    expect(slice).toContain("2\tl2");
+    expect(slice).toContain("3\tl3");
+    expect(slice).not.toContain("l4");
+    expect(slice).toContain("строки 2-3 из 6");
+  });
+
+  it("весь файл без пометок", () => {
+    toolWriteFile("whole.ts", "a\nb\n");
+    expect(toolReadFile("whole.ts")).toBe("1\ta\n2\tb\n3\t");
+  });
+
+  it("offset за концом файла — ошибка", () => {
+    toolWriteFile("short2.ts", "a\n");
+    expect(toolReadFile("short2.ts", 10)).toContain("offset=10 больше");
+  });
+});
+
+describe("filesystem: apply_patch", () => {
+  it("применяет несколько замен за раз", () => {
+    toolWriteFile("patch.ts", "const a = 1;\nconst b = 2;\n");
+    const result = toolApplyPatch("patch.ts", [
+      { old_text: "const a = 1;", new_text: "const a = 10;" },
+      { old_text: "const b = 2;", new_text: "const b = 20;" },
+    ]);
+
+    expect(result).toContain("Применено правок: 2");
+    expect(toolReadFile("patch.ts")).toBe("1\tconst a = 10;\n2\tconst b = 20;\n3\t");
+  });
+
+  it("атомарность: один промах — файл не меняется", () => {
+    toolWriteFile("atomic.ts", "original\n");
+    const result = toolApplyPatch("atomic.ts", [
+      { old_text: "original", new_text: "changed" },
+      { old_text: "нет такого", new_text: "x" },
+    ]);
+
+    expect(result).toContain("не применена");
+    expect(result).toContain("edits[1]: текст не найден");
+    expect(toolReadFile("atomic.ts")).toBe("1\toriginal\n2\t");
+  });
+
+  it("неоднозначный фрагмент — отказ", () => {
+    toolWriteFile("dup.ts", "same\nsame\n");
+    expect(toolApplyPatch("dup.ts", [{ old_text: "same", new_text: "other" }])).toContain(
+      "найден 2 раз",
+    );
+  });
+
+  it("пустой edits — понятная ошибка", () => {
+    toolWriteFile("empty.ts", "a\n");
+    expect(toolApplyPatch("empty.ts", [])).toContain("непустым массивом");
+  });
+
+  it("patch попадает в стек отката", () => {
+    toolWriteFile("undo-patch.ts", "one\n");
+    toolApplyPatch("undo-patch.ts", [{ old_text: "one", new_text: "two" }]);
+    undoLastFileEdit();
+
+    expect(toolReadFile("undo-patch.ts")).toContain("one");
   });
 });

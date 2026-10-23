@@ -43,6 +43,7 @@ stdin (readline, ui/console.ts)
 | `src/tools/definitions.ts` | JSON-схемы тулов + реестр имя→функция | новый инструмент |
 | `src/tools/*.ts` | реализации инструментов | поведение инструмента |
 | `src/tools/diff.ts` | компактная разница «до/после» для правок файлов | формат diff-вывода |
+| `src/tools/html.ts` | HTML → текст для `web_fetch` | разбор страниц |
 | `src/prompts/system.ts` | системный промпт | правила для модели |
 | `src/ui/console.ts` | весь ввод/вывод, стриминг, Ctrl+C, статусы | UX терминала |
 | `src/test_connection.ts` | проверка endpoint: модели, ответ, function calling | диагностика провайдера |

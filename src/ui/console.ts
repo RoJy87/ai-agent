@@ -77,6 +77,12 @@ export class UI {
     console.log(chalk.dim(`  ${message}`));
   }
 
+  showRetry(attempt: number, delayMs: number, reason: string): void {
+    console.log(
+      chalk.yellow(`  ⟳ повтор ${attempt} через ${delayMs / 1000}s: ${reason.slice(0, 120)}`),
+    );
+  }
+
   showWarning(message: string): void {
     console.log(chalk.yellow(`  ${message}`));
   }

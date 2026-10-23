@@ -34,6 +34,52 @@ function checkInterrupted(): void {
   }
 }
 
+// ── Ретраи: 429/5xx/сетевые сбои — не повод ронять ход ─────────────────────
+
+const RETRY_STATUSES = new Set([408, 409, 429, 500, 502, 503, 504]);
+const MAX_ATTEMPTS = 3;
+
+function isRetryable(e: any): boolean {
+  const status = e?.status ?? e?.response?.status;
+  if (typeof status === "number") return RETRY_STATUSES.has(status);
+  return /connection error|timeout|ECONNRESET|ETIMEDOUT|fetch failed|socket hang up/i.test(
+    String(e?.message ?? ""),
+  );
+}
+
+/** Пауза, которая прерывается Ctrl+C, а не висит до конца. */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const signal = _abortController?.signal;
+    if (signal?.aborted) return resolve();
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+}
+
+async function withRetry<T>(ui: UI, fn: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      const aborted = _abortController?.signal.aborted;
+      if (aborted || attempt >= MAX_ATTEMPTS || !isRetryable(e)) throw e;
+
+      const delay = 1000 * 2 ** (attempt - 1);
+      ui.showRetry(attempt, delay, (e as Error).message);
+      await sleep(delay);
+      checkInterrupted();
+    }
+  }
+}
+
 /** Некоторые прокси/бэкенды не знают stream_options — запоминаем и больше не просим. */
 let _streamUsageSupported = true;
 
@@ -131,7 +177,7 @@ async function runStreamingTurn(
     };
     const options = { signal: _abortController?.signal };
 
-    const stream = await requestStream(body, options);
+    const stream = await withRetry(ui, () => requestStream(body, options));
 
     const accumulator = new StreamAccumulator();
     ui.startAssistantResponse();
@@ -195,16 +241,18 @@ async function runNonStreamingTurn(
     rounds++;
     checkInterrupted();
 
-    const response = await client.chat.completions.create(
-      {
-        model: profile.model,
-        messages: history.getMessages(),
-        tools: allSchemas.length > 0 ? allSchemas : undefined,
-        temperature: profile.temperature,
-        max_tokens: profile.max_tokens,
-        stream: false,
-      },
-      { signal: _abortController?.signal },
+    const response = await withRetry(ui, () =>
+      client.chat.completions.create(
+        {
+          model: profile.model,
+          messages: history.getMessages(),
+          tools: allSchemas.length > 0 ? allSchemas : undefined,
+          temperature: profile.temperature,
+          max_tokens: profile.max_tokens,
+          stream: false,
+        },
+        { signal: _abortController?.signal },
+      ),
     );
 
     if (response.usage) {

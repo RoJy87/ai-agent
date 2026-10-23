@@ -6,10 +6,11 @@ import {
   toolListFiles,
   toolReplaceLines,
   toolInsertLines,
+  toolApplyPatch,
 } from "./filesystem.js";
 import { toolRunCommand } from "./terminal.js";
-import { toolSearchFiles } from "./search.js";
-import { toolWebSearch } from "./web.js";
+import { toolGlobFiles, toolSearchFiles } from "./search.js";
+import { toolWebFetch, toolWebSearch } from "./web.js";
 
 // ── JSON-схемы для function calling ─────────────────────────────────────────
 
@@ -18,11 +19,14 @@ export const TOOL_SCHEMAS: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "read_file",
-      description: "Read the contents of a file. Returns text with line numbers.",
+      description:
+        "Read a file with line numbers. For big files pass offset/limit to read a slice instead of the whole file.",
       parameters: {
         type: "object",
         properties: {
           path: { type: "string", description: "File path (relative to project root or absolute)" },
+          offset: { type: "integer", description: "First line to read (1-based, default 1)" },
+          limit: { type: "integer", description: "How many lines to read (default: to the end)" },
         },
         required: ["path"],
       },
@@ -144,6 +148,63 @@ export const TOOL_SCHEMAS: ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "apply_patch",
+      description:
+        "Apply several exact-text replacements to one file atomically: all old_text must be present and unique, otherwise the file is left untouched. Preferred over replace_lines (which needs line numbers).",
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "File path" },
+          edits: {
+            type: "array",
+            description: "Replacements to apply in order",
+            items: {
+              type: "object",
+              properties: {
+                old_text: { type: "string", description: "Exact existing text (must be unique)" },
+                new_text: { type: "string", description: "Replacement text" },
+              },
+              required: ["old_text", "new_text"],
+            },
+          },
+        },
+        required: ["path", "edits"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "glob_files",
+      description:
+        "Find files by glob pattern (e.g. '*.ts', 'src/**/*.json'). Respects .gitignore.",
+      parameters: {
+        type: "object",
+        properties: {
+          pattern: { type: "string", description: "Glob pattern" },
+        },
+        required: ["pattern"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "web_fetch",
+      description: "Fetch a URL and return its text content (HTML is converted to plain text).",
+      parameters: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "http(s) URL" },
+          max_chars: { type: "integer", description: "Max characters to return (default 12000)" },
+        },
+        required: ["url"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "web_search",
       description:
         "Search the internet using DuckDuckGo. Returns top 5 results with title, snippet and URL.",
@@ -163,7 +224,10 @@ export const TOOL_SCHEMAS: ChatCompletionTool[] = [
 type ToolFunction = (args: Record<string, any>) => string | Promise<string>;
 
 export const TOOL_REGISTRY = new Map<string, ToolFunction>();
-TOOL_REGISTRY.set("read_file", (a) => toolReadFile(a.path));
+TOOL_REGISTRY.set("read_file", (a) => toolReadFile(a.path, a.offset, a.limit));
+TOOL_REGISTRY.set("apply_patch", (a) => toolApplyPatch(a.path, a.edits));
+TOOL_REGISTRY.set("glob_files", (a) => toolGlobFiles(a.pattern));
+TOOL_REGISTRY.set("web_fetch", (a) => toolWebFetch(a.url, a.max_chars));
 TOOL_REGISTRY.set("write_file", (a) => toolWriteFile(a.path, a.content));
 TOOL_REGISTRY.set("replace_lines", (a) => toolReplaceLines(a.path, a.start, a.end, a.content));
 TOOL_REGISTRY.set("insert_lines", (a) => toolInsertLines(a.path, a.after_line, a.content));

@@ -1,3 +1,5 @@
+import { htmlTitle, htmlToText, truncate } from "./html.js";
+
 export async function toolWebSearch(query: string): Promise<string> {
   // Используем DuckDuckGo HTML API — не требует ключей и библиотек
   const encoded = encodeURIComponent(query);
@@ -46,5 +48,36 @@ export async function toolWebSearch(query: string): Promise<string> {
     return results.map((r, i) => `${i + 1}. ${r.title}\n   ${r.snippet}\n   ${r.url}`).join("\n\n");
   } catch (e: any) {
     return `Ошибка поиска: ${e.message}`;
+  }
+}
+
+/** Чтение URL: HTML → текст. Нужна для документации, когда поиска недостаточно. */
+export async function toolWebFetch(url: string, maxChars = 12000): Promise<string> {
+  const target = url.trim();
+  if (!/^https?:\/\//i.test(target)) return `Ошибка: нужен http(s)-URL, получено '${target}'`;
+
+  try {
+    const resp = await fetch(target, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; AI-Assistant/1.0)" },
+      signal: AbortSignal.timeout(15000),
+      redirect: "follow",
+    });
+    if (!resp.ok) return `Ошибка: ${target} ответил HTTP ${resp.status}`;
+
+    const type = resp.headers.get("content-type") ?? "";
+    const raw = await resp.text();
+
+    if (!/html|xml/i.test(type)) {
+      return `URL: ${target}\n\n${truncate(raw, maxChars)}`;
+    }
+
+    const title = htmlTitle(raw);
+    const text = htmlToText(raw);
+    const head = [`URL: ${target}`, title ? `Заголовок: ${title}` : null]
+      .filter(Boolean)
+      .join("\n");
+    return `${head}\n\n${truncate(text, maxChars)}`;
+  } catch (e: any) {
+    return `Ошибка запроса ${target}: ${e.message}`;
   }
 }

@@ -141,19 +141,30 @@ export function undoDepth(): number {
 
 // ── Tool implementations ───────────────────────────────────────────────────
 
-export function toolReadFile(path: string): string {
+export function toolReadFile(path: string, offset?: number, limit?: number): string {
   const resolved = resolvePath(path);
   if (!existsSync(resolved)) return `Ошибка: файл не найден: ${path}`;
   if (!statSync(resolved).isFile()) return `Ошибка: это не файл: ${path}`;
+
+  let content: string;
   try {
-    const content = readFileSync(resolved, "utf-8");
-    const lines = content.split("\n");
-    // Если последний элемент пустой (файл заканчивается на \n), не нумеруем его
-    const numbered = lines.map((line, i) => `${i + 1}\t${line}`);
-    return numbered.join("\n");
+    content = readFileSync(resolved, "utf-8");
   } catch (e: any) {
     return `Ошибка чтения ${path}: ${e.message}`;
   }
+
+  const lines = content.split("\n");
+  const total = lines.length;
+  const start = Math.max(1, Math.floor(offset ?? 1));
+  if (start > total) return `Ошибка: offset=${start} больше, чем строк в файле (${total})`;
+  const end = limit && limit > 0 ? Math.min(total, start + Math.floor(limit) - 1) : total;
+
+  // Нумеруем абсолютными номерами — модель должна видеть реальные строки файла
+  const numbered = lines.slice(start - 1, end).map((line, i) => `${start + i}\t${line}`);
+  const body = numbered.join("\n");
+
+  if (start === 1 && end === total) return body;
+  return `${body}\n... [строки ${start}-${end} из ${total}]`;
 }
 
 export function toolWriteFile(path: string, content: string): string {
@@ -260,6 +271,61 @@ export function toolInsertLines(path: string, afterLine: number, content: string
   return diff
     ? `Вставлено ${newLines.length} строк после строки ${afterLine} в ${path}\n${diff}`
     : `Вставлено ${newLines.length} строк после строки ${afterLine} в ${path}`;
+}
+
+/**
+ * Мультиханковая правка по точному тексту: все фрагменты проверяются до записи.
+ * Любой промах — файл не меняется вовсе (атомарность важнее «половины применилось»).
+ */
+export function toolApplyPatch(
+  path: string,
+  edits: { old_text: string; new_text: string }[],
+): string {
+  const resolved = resolvePath(path);
+  if (!existsSync(resolved)) return `Ошибка: файл не найден: ${path}`;
+  if (!Array.isArray(edits) || edits.length === 0) {
+    return "Ошибка: edits должен быть непустым массивом {old_text, new_text}";
+  }
+
+  let content: string;
+  try {
+    content = readFileSync(resolved, "utf-8");
+  } catch (e: any) {
+    return `Ошибка чтения ${path}: ${e.message}`;
+  }
+
+  const before = content;
+  const problems: string[] = [];
+
+  edits.forEach((edit, i) => {
+    if (typeof edit?.old_text !== "string" || edit.old_text === "") {
+      problems.push(`edits[${i}]: пустой old_text`);
+      return;
+    }
+    const occurrences = content.split(edit.old_text).length - 1;
+    if (occurrences === 0) problems.push(`edits[${i}]: текст не найден`);
+    else if (occurrences > 1)
+      problems.push(`edits[${i}]: найден ${occurrences} раз, нужен уникальный`);
+  });
+
+  if (problems.length > 0) {
+    return `Ошибка: правка не применена (файл не изменён)\n- ${problems.join("\n- ")}`;
+  }
+
+  for (const edit of edits) {
+    content = content.replace(edit.old_text, edit.new_text ?? "");
+  }
+
+  try {
+    writeFileSync(resolved, content, "utf-8");
+  } catch (e: any) {
+    return `Ошибка записи ${path}: ${e.message}`;
+  }
+
+  rememberForUndo(resolved, before);
+  const diff = diffSummary(before, content);
+  const head = `Применено правок: ${edits.length} в ${path} (${diffStat(before, content)})`;
+  return diff ? `${head}\n${diff}` : head;
 }
 
 export function toolListFiles(path?: string): string {

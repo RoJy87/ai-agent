@@ -35,14 +35,17 @@
 - [x] Многострочный ввод: строка, оканчивающаяся на `\`
 - [x] Diff-сводка (`+`/`-`) в результате правки файла
 
-## P3 — Качество инструментов
+## P3 — Качество инструментов  (сделано, см. STATE)
 
-- [ ] `read_file` с `offset`/`limit`
-- [ ] `glob_files` + `search_files` на `ripgrep` (уважение к .gitignore)
-- [ ] `web_fetch` — чтение URL
-- [ ] `apply_patch` (мультиханковый exact match) вместо `replace_lines` по номерам
-- [ ] Ретраи с backoff на 429/5xx/таймауты; корректная работа с моделями без function calling
-- [ ] `recommendedTypeChecked` в ESLint: убрать `any` с границ модели
+- [x] `read_file` с `offset`/`limit`
+- [x] `glob_files` + `search_files` на `ripgrep` (уважение к .gitignore, фолбэк без rg)
+- [x] `web_fetch` — чтение URL (HTML → текст, без зависимостей)
+- [x] `apply_patch` — мультиханковый exact match, атомарный
+- [x] Ретраи с backoff на 429/5xx/сетевые сбои (3 попытки, прерываются Ctrl+C)
+- [ ] `recommendedTypeChecked` в ESLint — ОТЛОЖЕНО: требует типизации границы
+      инструментов (`ToolArgs = Record<string, unknown>` + узкие хелперы) и отдельного
+      tsconfig для `test/`; смешивать с правками поведения инструментов не стали.
+      Замер: 118 ошибок, из них ~110 — семейство `no-unsafe-*` по `any` на границе.
 
 ## P4 — Безопасность
 
