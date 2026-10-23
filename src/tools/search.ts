@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "fs";
+import { readFileSync, readdirSync } from "fs";
 import { join, relative } from "path";
 import { getWorkingDir, SKIP_DIRS, SKIP_EXTENSIONS } from "./filesystem.js";
 
@@ -17,7 +17,6 @@ function walkFiles(dir: string, base: string): string[] {
         results.push(...walkFiles(fullPath, base));
       }
     } else if (entry.isFile()) {
-      const relPath = relative(base, fullPath);
       const ext = "." + (entry.name.split(".").pop()?.toLowerCase() || "");
       if (!SKIP_EXTENSIONS.has(ext)) {
         results.push(fullPath);

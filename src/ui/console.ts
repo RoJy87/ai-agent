@@ -5,6 +5,7 @@ export class UI {
   private _streaming = false;
   private _agentRunning = false;
   private _lastSigint = 0;
+  private _closeReject: ((e: Error) => void) | null = null;
   private rl = createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -14,6 +15,13 @@ export class UI {
   onInterrupt: (() => void) | null = null;
 
   constructor() {
+    // Один обработчик на весь процесс: вешать once("close") на каждый ввод нельзя,
+    // иначе через десяток сообщений readline сыплет MaxListenersExceededWarning.
+    this.rl.on("close", () => {
+      this._closeReject?.(new Error("EOF"));
+      this._closeReject = null;
+    });
+
     // Перехватываем Ctrl+C на уровне readline — не даём ему закрыть процесс
     this.rl.on("SIGINT", () => {
       const now = Date.now();
@@ -45,19 +53,28 @@ export class UI {
 
   showWelcome(projectPath: string, profileName: string): void {
     console.log();
-    console.log(chalk.cyan("╭──────────────────────────────────── AI Assistant ────────────────────────────────────╮"));
+    console.log(
+      chalk.cyan(
+        "╭──────────────────────────────────── AI Assistant ────────────────────────────────────╮",
+      ),
+    );
     console.log(chalk.cyan("│") + ` Проект:  ${projectPath}`);
     console.log(chalk.cyan("│") + ` Профиль: ${profileName}`);
-    console.log(chalk.cyan("╰──────────────────") + chalk.dim(" /exit — выход  /clear — очистить историю ") + chalk.cyan("─────────────────╯"));
+    console.log(
+      chalk.cyan("╰──────────────────") +
+        chalk.dim(" /exit — выход  /clear — очистить историю ") +
+        chalk.cyan("─────────────────╯"),
+    );
   }
 
   getUserInput(): Promise<string> {
     return new Promise((resolve, reject) => {
+      this._closeReject = reject;
       console.log();
       this.rl.question(chalk.bold.cyan("> "), (answer) => {
+        this._closeReject = null;
         resolve(answer);
       });
-      this.rl.once("close", () => reject(new Error("EOF")));
     });
   }
 
@@ -97,9 +114,13 @@ export class UI {
     } else if (name === "edit_file") {
       console.log(chalk.dim(`  Редактирую ${args.path || ""}`));
     } else if (name === "replace_lines") {
-      console.log(chalk.dim(`  Заменяю строки ${args.start ?? "?"}-${args.end ?? "?"} в ${args.path || ""}`));
+      console.log(
+        chalk.dim(`  Заменяю строки ${args.start ?? "?"}-${args.end ?? "?"} в ${args.path || ""}`),
+      );
     } else if (name === "insert_lines") {
-      console.log(chalk.dim(`  Вставляю после строки ${args.after_line ?? "?"} в ${args.path || ""}`));
+      console.log(
+        chalk.dim(`  Вставляю после строки ${args.after_line ?? "?"} в ${args.path || ""}`),
+      );
     } else if (name === "search_files") {
       console.log(chalk.dim(`  Ищу: ${args.pattern || ""}`));
     } else if (name === "list_files") {
@@ -143,7 +164,9 @@ export class UI {
   }
 
   showToolRoundsLimit(): void {
-    console.log(chalk.yellow("\nДостигнут лимит раундов tool calls. Отправь сообщение чтобы продолжить."));
+    console.log(
+      chalk.yellow("\nДостигнут лимит раундов tool calls. Отправь сообщение чтобы продолжить."),
+    );
   }
 
   showMcpStatus(connected: number, total: number): void {

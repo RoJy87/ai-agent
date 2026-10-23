@@ -32,7 +32,9 @@ export class ConversationHistory {
                 function: { ...tc.function, arguments: JSON.stringify(args) },
               };
             }
-          } catch { /* ignore */ }
+          } catch {
+            /* ignore */
+          }
         }
         return tc;
       });
@@ -70,8 +72,8 @@ export class ConversationHistory {
       const toolCalls = (msg as any).tool_calls;
       if (toolCalls) {
         for (const tc of toolCalls) {
-          total += (tc.function?.arguments?.length || 0);
-          total += (tc.function?.name?.length || 0);
+          total += tc.function?.arguments?.length || 0;
+          total += tc.function?.name?.length || 0;
         }
       }
     }

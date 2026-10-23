@@ -2,6 +2,7 @@ import { getClient, getProfile } from "./client.js";
 import { StreamAccumulator, type ToolCall } from "./streaming.js";
 import { ConversationHistory } from "./history.js";
 import { MCPManager } from "./mcp.js";
+import { parseArguments } from "./args.js";
 import { TOOL_SCHEMAS, TOOL_REGISTRY } from "../tools/definitions.js";
 import { MAX_TOOL_ROUNDS, STREAM_RESPONSES } from "../config.js";
 import { UI } from "../ui/console.js";
@@ -27,22 +28,6 @@ class InterruptedError extends Error {
 function checkInterrupted(): void {
   if (_abortController?.signal.aborted) {
     throw new InterruptedError();
-  }
-}
-
-function tryRepairJson(s: string): string {
-  return s.replace(/,\s*}/g, "}").replace(/,\s*]/g, "]");
-}
-
-function parseArguments(raw: string): Record<string, any> {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    try {
-      return JSON.parse(tryRepairJson(raw));
-    } catch {
-      return { _raw: raw, _error: "invalid JSON" };
-    }
   }
 }
 
@@ -100,14 +85,17 @@ async function runStreamingTurn(
     rounds++;
     checkInterrupted();
 
-    const stream = await client.chat.completions.create({
-      model: profile.model,
-      messages: history.getMessages(),
-      tools: allSchemas.length > 0 ? allSchemas : undefined,
-      temperature: profile.temperature,
-      max_tokens: profile.max_tokens,
-      stream: true,
-    });
+    const stream = await client.chat.completions.create(
+      {
+        model: profile.model,
+        messages: history.getMessages(),
+        tools: allSchemas.length > 0 ? allSchemas : undefined,
+        temperature: profile.temperature,
+        max_tokens: profile.max_tokens,
+        stream: true,
+      },
+      { signal: _abortController?.signal },
+    );
 
     const accumulator = new StreamAccumulator();
     ui.startAssistantResponse();
@@ -117,6 +105,10 @@ async function runStreamingTurn(
       const textDelta = accumulator.processChunk(chunk);
       if (textDelta) ui.streamText(textDelta);
     }
+
+    // Прерывание рвёт соединение, и итератор может просто закончиться —
+    // без этой проверки ход завершился бы молча, без "Прервано." в консоли.
+    checkInterrupted();
 
     accumulator.finalize();
     ui.endAssistantResponse();
@@ -162,14 +154,17 @@ async function runNonStreamingTurn(
     rounds++;
     checkInterrupted();
 
-    const response = await client.chat.completions.create({
-      model: profile.model,
-      messages: history.getMessages(),
-      tools: allSchemas.length > 0 ? allSchemas : undefined,
-      temperature: profile.temperature,
-      max_tokens: profile.max_tokens,
-      stream: false,
-    });
+    const response = await client.chat.completions.create(
+      {
+        model: profile.model,
+        messages: history.getMessages(),
+        tools: allSchemas.length > 0 ? allSchemas : undefined,
+        temperature: profile.temperature,
+        max_tokens: profile.max_tokens,
+        stream: false,
+      },
+      { signal: _abortController?.signal },
+    );
 
     const message = response.choices[0].message;
     const text = message.content || "";
@@ -186,10 +181,7 @@ async function runNonStreamingTurn(
       },
     }));
 
-    history.addAssistantMessage(
-      text || null,
-      toolCalls.length > 0 ? toolCalls : null,
-    );
+    history.addAssistantMessage(text || null, toolCalls.length > 0 ? toolCalls : null);
 
     if (toolCalls.length === 0) break;
 

@@ -52,7 +52,7 @@ export class MCPManager {
             function: {
               name: fullName,
               description: tool.description || "",
-              parameters: tool.inputSchema as any || {
+              parameters: (tool.inputSchema as any) || {
                 type: "object",
                 properties: {},
                 required: [],
@@ -107,7 +107,9 @@ export class MCPManager {
     for (const server of this.servers.values()) {
       try {
         await server.client.close();
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
     this.servers.clear();
     this.toolToServer.clear();

@@ -5,15 +5,44 @@ import { readdirSync } from "fs";
 let _workingDir = "";
 
 export const SKIP_DIRS = new Set([
-  "node_modules", ".git", ".next", "dist", "build", "__pycache__",
-  ".venv", "venv", ".nuxt", "coverage", ".turbo", ".cache",
+  "node_modules",
+  ".git",
+  ".next",
+  "dist",
+  "build",
+  "__pycache__",
+  ".venv",
+  "venv",
+  ".nuxt",
+  "coverage",
+  ".turbo",
+  ".cache",
 ]);
 
 export const SKIP_EXTENSIONS = new Set([
-  ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp",
-  ".woff", ".woff2", ".ttf", ".eot", ".otf",
-  ".zip", ".tar", ".gz", ".lock", ".map",
-  ".pyc", ".pyo", ".so", ".dylib", ".dll", ".exe",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".svg",
+  ".ico",
+  ".webp",
+  ".woff",
+  ".woff2",
+  ".ttf",
+  ".eot",
+  ".otf",
+  ".zip",
+  ".tar",
+  ".gz",
+  ".lock",
+  ".map",
+  ".pyc",
+  ".pyo",
+  ".so",
+  ".dylib",
+  ".dll",
+  ".exe",
 ]);
 
 export function setWorkingDir(path: string): void {
@@ -110,7 +139,12 @@ export function toolEditFile(path: string, oldText: string, newText: string): st
   return `Файл отредактирован: ${path}`;
 }
 
-export function toolReplaceLines(path: string, start: number, end: number, content: string): string {
+export function toolReplaceLines(
+  path: string,
+  start: number,
+  end: number,
+  content: string,
+): string {
   const resolved = resolvePath(path);
   if (!existsSync(resolved)) return `Ошибка: файл не найден: ${path}`;
   let fileContent: string;
@@ -122,8 +156,10 @@ export function toolReplaceLines(path: string, start: number, end: number, conte
   const lines = fileContent.split("\n");
   const total = lines.length;
 
-  if (start < 1 || start > total) return `Ошибка: start=${start} вне диапазона (файл содержит ${total} строк)`;
-  if (end < start || end > total) return `Ошибка: end=${end} вне диапазона (start=${start}, всего ${total} строк)`;
+  if (start < 1 || start > total)
+    return `Ошибка: start=${start} вне диапазона (файл содержит ${total} строк)`;
+  if (end < start || end > total)
+    return `Ошибка: end=${end} вне диапазона (start=${start}, всего ${total} строк)`;
 
   const newLines = content.split("\n");
   const result = [...lines.slice(0, start - 1), ...newLines, ...lines.slice(end)];
@@ -148,7 +184,8 @@ export function toolInsertLines(path: string, afterLine: number, content: string
   const lines = fileContent.split("\n");
   const total = lines.length;
 
-  if (afterLine < 0 || afterLine > total) return `Ошибка: after_line=${afterLine} вне диапазона (файл содержит ${total} строк, 0 = начало)`;
+  if (afterLine < 0 || afterLine > total)
+    return `Ошибка: after_line=${afterLine} вне диапазона (файл содержит ${total} строк, 0 = начало)`;
 
   const newLines = content.split("\n");
   const result = [...lines.slice(0, afterLine), ...newLines, ...lines.slice(afterLine)];

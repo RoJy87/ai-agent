@@ -18,7 +18,8 @@ export async function toolWebSearch(query: string): Promise<string> {
 
     // Парсим результаты из HTML
     const results: { title: string; snippet: string; url: string }[] = [];
-    const resultRegex = /<a[^>]+class="result__a"[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>(.*?)<\/a>/g;
+    const resultRegex =
+      /<a[^>]+class="result__a"[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>(.*?)<\/a>/g;
 
     let match;
     while ((match = resultRegex.exec(html)) !== null && results.length < 5) {
@@ -42,9 +43,7 @@ export async function toolWebSearch(query: string): Promise<string> {
       return `Ничего не найдено по запросу: ${query}`;
     }
 
-    return results
-      .map((r, i) => `${i + 1}. ${r.title}\n   ${r.snippet}\n   ${r.url}`)
-      .join("\n\n");
+    return results.map((r, i) => `${i + 1}. ${r.title}\n   ${r.snippet}\n   ${r.url}`).join("\n\n");
   } catch (e: any) {
     return `Ошибка поиска: ${e.message}`;
   }

@@ -1,7 +1,11 @@
 import type { ChatCompletionTool } from "openai/resources/chat/completions.js";
 import {
-  toolReadFile, toolWriteFile, toolEditFile, toolListFiles,
-  toolReplaceLines, toolInsertLines,
+  toolReadFile,
+  toolWriteFile,
+  toolEditFile,
+  toolListFiles,
+  toolReplaceLines,
+  toolInsertLines,
 } from "./filesystem.js";
 import { toolRunCommand } from "./terminal.js";
 import { toolSearchFiles } from "./search.js";
@@ -43,7 +47,8 @@ export const TOOL_SCHEMAS: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "replace_lines",
-      description: "Replace lines start through end (inclusive) with new content. Use read_file first to see line numbers. More reliable than edit_file.",
+      description:
+        "Replace lines start through end (inclusive) with new content. Use read_file first to see line numbers. More reliable than edit_file.",
       parameters: {
         type: "object",
         properties: {
@@ -60,7 +65,8 @@ export const TOOL_SCHEMAS: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "insert_lines",
-      description: "Insert new lines after the specified line number. Use after_line=0 to insert at the beginning.",
+      description:
+        "Insert new lines after the specified line number. Use after_line=0 to insert at the beginning.",
       parameters: {
         type: "object",
         properties: {
@@ -76,7 +82,8 @@ export const TOOL_SCHEMAS: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "edit_file",
-      description: "Apply a targeted edit: find exact text and replace it. Less reliable than replace_lines.",
+      description:
+        "Apply a targeted edit: find exact text and replace it. Less reliable than replace_lines.",
       parameters: {
         type: "object",
         properties: {
@@ -92,7 +99,8 @@ export const TOOL_SCHEMAS: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "list_files",
-      description: "List all files in a directory tree (excludes node_modules, .git, __pycache__, etc.).",
+      description:
+        "List all files in a directory tree (excludes node_modules, .git, __pycache__, etc.).",
       parameters: {
         type: "object",
         properties: {
@@ -121,7 +129,8 @@ export const TOOL_SCHEMAS: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "search_files",
-      description: "Search for a regex pattern across project files. Returns matching lines with file paths and line numbers.",
+      description:
+        "Search for a regex pattern across project files. Returns matching lines with file paths and line numbers.",
       parameters: {
         type: "object",
         properties: {
@@ -136,7 +145,8 @@ export const TOOL_SCHEMAS: ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "web_search",
-      description: "Search the internet using DuckDuckGo. Returns top 5 results with title, snippet and URL.",
+      description:
+        "Search the internet using DuckDuckGo. Returns top 5 results with title, snippet and URL.",
       parameters: {
         type: "object",
         properties: {

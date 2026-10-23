@@ -10,7 +10,7 @@ async function checkServer(): Promise<string[]> {
   console.log("1. Проверяю соединение с LM Studio...");
   try {
     const resp = await fetch(`${LM_STUDIO_BASE_URL}/models`);
-    const data = await resp.json() as any;
+    const data = (await resp.json()) as any;
     const models: string[] = (data.data || []).map((m: any) => m.id);
     if (models.length > 0) {
       console.log("   ✓ Сервер работает");
@@ -43,7 +43,7 @@ async function checkModel(modelId: string): Promise<boolean> {
         temperature: 0,
       }),
     });
-    const data = await resp.json() as any;
+    const data = (await resp.json()) as any;
     const answer = data.choices[0].message.content;
     console.log(`   ✓ Модель отвечает: '${answer.trim()}'`);
     return true;
@@ -62,23 +62,25 @@ async function checkFunctionCalling(modelId: string): Promise<boolean> {
       body: JSON.stringify({
         model: modelId,
         messages: [{ role: "user", content: "Покажи файлы в текущей директории" }],
-        tools: [{
-          type: "function",
-          function: {
-            name: "list_files",
-            description: "List files in a directory",
-            parameters: {
-              type: "object",
-              properties: { path: { type: "string" } },
-              required: [],
+        tools: [
+          {
+            type: "function",
+            function: {
+              name: "list_files",
+              description: "List files in a directory",
+              parameters: {
+                type: "object",
+                properties: { path: { type: "string" } },
+                required: [],
+              },
             },
           },
-        }],
+        ],
         max_tokens: 200,
         temperature: 0,
       }),
     });
-    const data = await resp.json() as any;
+    const data = (await resp.json()) as any;
     const message = data.choices[0].message;
     const toolCalls = message.tool_calls || [];
 

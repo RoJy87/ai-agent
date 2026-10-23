@@ -1,6 +1,18 @@
 # AI Assistant (TypeScript)
 
-Интерактивный агентный ассистент для программирования, работающий на локальных LLM через [LM Studio](https://lmstudio.ai/).
+Интерактивный агентный ассистент для программирования, работающий на локальных LLM
+(LM Studio, Ollama) и облачных моделях через OpenAI-совместимый API.
+
+## Документация
+
+| Файл | Что внутри |
+| --- | --- |
+| [`AGENTS.md`](AGENTS.md) | правила для ИИ-агентов и людей: стек, границы, гейт перед коммитом |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | карта проекта: что где лежит, поток хода, как добавить инструмент/провайдера |
+| [`docs/STATE.md`](docs/STATE.md) | текущий этап, что готово, ADR, грабли, как продолжить |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | фазы P0–P5 |
+
+Документация — часть работы: после каждого шага обновляются STATE/ARCHITECTURE.
 
 ---
 
@@ -11,13 +23,13 @@
 - Стриминг ответов
 - 3 профиля моделей (light / medium / heavy)
 - MCP-серверы через официальный `@modelcontextprotocol/sdk`
-- Автоматический compaction истории
+- Обрезка истории под контекстное окно профиля
 - Fallback парсинг tool calls из текста для слабых моделей
 
 ## Требования
 
-- Node.js 18+
-- [LM Studio](https://lmstudio.ai/) с загруженной моделью
+- Node.js 20.11+
+- [LM Studio](https://lmstudio.ai/) с загруженной моделью (или Ollama / любой OpenAI-совместимый API)
 
 ## Установка
 
@@ -28,6 +40,9 @@ cd ai-assistant-ts
 npm install
 npm run build
 ```
+
+Разработка: `npm run verify` — сборка, линт и тесты одной командой (`build` + `lint` + `test`).
+Отдельно: `npm run lint`, `npm test`, `npm run format`.
 
 ### Глобальная команда `ai`
 

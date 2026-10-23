@@ -1,5 +1,10 @@
 import OpenAI from "openai";
-import { LM_STUDIO_BASE_URL, LM_STUDIO_API_KEY, MODEL_PROFILES, DEFAULT_PROFILE } from "../config.js";
+import {
+  LM_STUDIO_BASE_URL,
+  LM_STUDIO_API_KEY,
+  MODEL_PROFILES,
+  DEFAULT_PROFILE,
+} from "../config.js";
 import type { ModelProfile } from "../config.js";
 
 let _client: OpenAI | null = null;
