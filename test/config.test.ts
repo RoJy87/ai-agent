@@ -127,6 +127,30 @@ describe("resolveConfig: профили и модели", () => {
   });
 });
 
+describe("resolveConfig: безопасность", () => {
+  it("по умолчанию подтверждения включены, dry-run выключен", () => {
+    const config = resolveConfig({}, {});
+    expect(config.approvals).toBe(true);
+    expect(config.dryRun).toBe(false);
+    expect(config.allowOutside).toBe(false);
+  });
+
+  it("--yolo отключает подтверждения", () => {
+    expect(resolveConfig({ yolo: true }, {}).approvals).toBe(false);
+  });
+
+  it("подтверждения и dry-run читаются из env", () => {
+    expect(resolveConfig({}, { AI_ASSISTANT_APPROVALS: "false" }).approvals).toBe(false);
+    expect(resolveConfig({}, { AI_ASSISTANT_DRY_RUN: "true" }).dryRun).toBe(true);
+    expect(resolveConfig({}, { AI_ASSISTANT_ALLOW_OUTSIDE: "1" }).allowOutside).toBe(true);
+  });
+
+  it("флаги перекрывают env", () => {
+    expect(resolveConfig({ dryRun: false }, { AI_ASSISTANT_DRY_RUN: "true" }).dryRun).toBe(false);
+    expect(resolveConfig({ yolo: true }, { AI_ASSISTANT_APPROVALS: "true" }).approvals).toBe(false);
+  });
+});
+
 describe("resolveConfig: MCP и ошибки файла", () => {
   it("--no-mcp убирает серверы", () => {
     const config = resolveConfig({ noMcp: true }, {});

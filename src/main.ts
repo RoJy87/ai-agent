@@ -29,7 +29,11 @@ import {
   type SessionFile,
 } from "./core/session.js";
 import { buildSystemPrompt } from "./prompts/system.js";
-import { setWorkingDir as fsSetWorkingDir, undoLastFileEdit } from "./tools/filesystem.js";
+import {
+  setAllowOutside,
+  setWorkingDir as fsSetWorkingDir,
+  undoLastFileEdit,
+} from "./tools/filesystem.js";
 import { setWorkingDir as termSetWorkingDir } from "./tools/terminal.js";
 import { registerMcpTools } from "./tools/definitions.js";
 import { UI } from "./ui/console.js";
@@ -46,6 +50,9 @@ program
   .option("-c, --config <path>", "Путь к файлу конфига")
   .option("--max-rounds <n>", "Лимит раундов tool calls", (v) => Number.parseInt(v, 10))
   .option("--no-mcp", "Не поднимать MCP-серверы")
+  .option("--yolo", "Не спрашивать подтверждений перед командами и правками")
+  .option("--dry-run", "Показать план инструментов, ничего не выполняя")
+  .option("--allow-outside", "Разрешить файловые операции вне директории проекта")
   .action(async (opts) => {
     // ── Конфиг: дефолты < файл < env < флаги ──────────────────────────
     let config;
@@ -57,6 +64,9 @@ program
         configPath: opts.config,
         maxToolRounds: opts.maxRounds,
         noMcp: opts.mcp === false,
+        yolo: opts.yolo === true,
+        dryRun: opts.dryRun === true,
+        allowOutside: opts.allowOutside === true,
       });
     } catch (e) {
       console.error(`Ошибка конфига: ${(e as Error).message}`);
@@ -71,11 +81,14 @@ program
     }
 
     fsSetWorkingDir(projectPath);
+    setAllowOutside(config.allowOutside);
     termSetWorkingDir(projectPath);
 
     const ui = new UI();
     ui.showWelcome(projectPath, config.profile);
     ui.showEndpoint(config.baseUrl, getProfile().model);
+    if (config.dryRun) ui.showWarning("Режим --dry-run: инструменты не выполняются");
+    if (!config.approvals) ui.showWarning("Режим --yolo: подтверждения отключены");
 
     // Модель: сверяем с тем, что реально отдаёт endpoint (best-effort)
     const available = await probeModels(config.model);

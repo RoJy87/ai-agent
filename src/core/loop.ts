@@ -91,6 +91,25 @@ const addUsage = (total: TokenUsage, part: TokenUsage | null): void => {
   total.completion += part.completion;
 };
 
+/** Инструменты, которые меняют состояние машины: на них спрашиваем разрешение. */
+const APPROVAL_TOOLS = new Set([
+  "run_command",
+  "write_file",
+  "apply_patch",
+  "edit_file",
+  "replace_lines",
+  "insert_lines",
+]);
+
+/** «always» в рамках одного запуска агента. */
+const _alwaysAllowed = new Set<string>();
+
+function approvalDetail(name: string, args: Record<string, any>): string {
+  if (name === "run_command") return String(args.command ?? "");
+  if (name === "apply_patch") return `${args.path ?? ""} (правок: ${args.edits?.length ?? "?"})`;
+  return String(args.path ?? "");
+}
+
 async function executeTool(
   name: string,
   args: Record<string, any>,
@@ -99,10 +118,27 @@ async function executeTool(
 ): Promise<string> {
   ui.showToolCall(name, args);
 
+  const { dryRun, approvals } = getConfig();
+  if (dryRun && name !== "read_file" && name !== "list_files" && name !== "search_files") {
+    const plan = `[dry-run] ${name}: ${approvalDetail(name, args)} — не выполнено`;
+    ui.showToolResult(name, plan);
+    return plan;
+  }
+
   if ("_error" in args) {
     const result = `Ошибка: невалидный JSON в аргументах: ${(args._raw || "").slice(0, 200)}`;
     ui.showToolResult(name, result);
     return result;
+  }
+
+  if (APPROVAL_TOOLS.has(name) && approvals && !_alwaysAllowed.has(name)) {
+    const decision = await ui.confirm(name, approvalDetail(name, args));
+    if (decision === "no") {
+      const denied = `Отклонено пользователем: ${name} не выполнялся`;
+      ui.showToolResult(name, denied);
+      return denied;
+    }
+    if (decision === "always") _alwaysAllowed.add(name);
   }
 
   let result: string;

@@ -1,9 +1,15 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } from "fs";
-import { resolve, relative, join } from "path";
+import { isAbsolute, resolve, relative, join } from "path";
 import { readdirSync } from "fs";
 import { diffStat, diffSummary } from "./diff.js";
 
 let _workingDir = "";
+let _allowOutside = false;
+
+/** Снять песочницу (--allow-outside). По умолчанию файловые инструменты работают только в проекте. */
+export function setAllowOutside(value: boolean): void {
+  _allowOutside = value;
+}
 
 export const SKIP_DIRS = new Set([
   "node_modules",
@@ -54,10 +60,21 @@ export function getWorkingDir(): string {
   return _workingDir;
 }
 
-function resolvePath(p: string): string {
-  if (resolve(p) === p) return p; // absolute
-  return join(_workingDir, p);
+/**
+ * Приводит путь к абсолютному внутри рабочей директории.
+ * null = путь выходит за проект и песочница включена.
+ */
+function resolvePath(p: string): string | null {
+  const absolute = resolve(p) === p ? p : join(_workingDir || process.cwd(), p);
+  if (_allowOutside) return absolute;
+
+  const base = resolve(_workingDir || process.cwd());
+  const rel = relative(base, resolve(absolute));
+  if (rel.startsWith("..") || isAbsolute(rel)) return null;
+  return absolute;
 }
+
+const OUTSIDE_ERROR = "Ошибка: путь вне проекта (разрешено только внутри рабочей директории)";
 
 /** Содержимое файла или null, если файла нет. */
 function readIfFile(path: string): string | null {
@@ -143,6 +160,7 @@ export function undoDepth(): number {
 
 export function toolReadFile(path: string, offset?: number, limit?: number): string {
   const resolved = resolvePath(path);
+  if (!resolved) return OUTSIDE_ERROR;
   if (!existsSync(resolved)) return `Ошибка: файл не найден: ${path}`;
   if (!statSync(resolved).isFile()) return `Ошибка: это не файл: ${path}`;
 
@@ -169,6 +187,7 @@ export function toolReadFile(path: string, offset?: number, limit?: number): str
 
 export function toolWriteFile(path: string, content: string): string {
   const resolved = resolvePath(path);
+  if (!resolved) return OUTSIDE_ERROR;
   const prev = readIfFile(resolved);
   try {
     const dir = resolve(resolved, "..");
@@ -186,6 +205,7 @@ export function toolWriteFile(path: string, content: string): string {
 
 export function toolEditFile(path: string, oldText: string, newText: string): string {
   const resolved = resolvePath(path);
+  if (!resolved) return OUTSIDE_ERROR;
   if (!existsSync(resolved)) return `Ошибка: файл не найден: ${path}`;
   let content: string;
   try {
@@ -214,6 +234,7 @@ export function toolReplaceLines(
   content: string,
 ): string {
   const resolved = resolvePath(path);
+  if (!resolved) return OUTSIDE_ERROR;
   if (!existsSync(resolved)) return `Ошибка: файл не найден: ${path}`;
   let fileContent: string;
   try {
@@ -246,6 +267,7 @@ export function toolReplaceLines(
 
 export function toolInsertLines(path: string, afterLine: number, content: string): string {
   const resolved = resolvePath(path);
+  if (!resolved) return OUTSIDE_ERROR;
   if (!existsSync(resolved)) return `Ошибка: файл не найден: ${path}`;
   let fileContent: string;
   try {
@@ -282,6 +304,7 @@ export function toolApplyPatch(
   edits: { old_text: string; new_text: string }[],
 ): string {
   const resolved = resolvePath(path);
+  if (!resolved) return OUTSIDE_ERROR;
   if (!existsSync(resolved)) return `Ошибка: файл не найден: ${path}`;
   if (!Array.isArray(edits) || edits.length === 0) {
     return "Ошибка: edits должен быть непустым массивом {old_text, new_text}";
@@ -329,7 +352,8 @@ export function toolApplyPatch(
 }
 
 export function toolListFiles(path?: string): string {
-  const target = path ? resolvePath(path) : _workingDir;
+  const target = path ? resolvePath(path) : resolve(_workingDir || process.cwd());
+  if (!target) return OUTSIDE_ERROR;
   if (!existsSync(target)) return `Ошибка: директория не найдена: ${path || _workingDir}`;
   if (!statSync(target).isDirectory()) return `Ошибка: это не директория: ${path || _workingDir}`;
   const files = walkDir(target, target).sort();

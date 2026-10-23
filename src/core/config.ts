@@ -19,6 +19,12 @@ export interface ConfigOverrides {
   maxToolRounds?: number;
   /** `--no-mcp` — поднимать MCP-серверы не нужно. */
   noMcp?: boolean;
+  /** `--yolo` — не спрашивать подтверждений. */
+  yolo?: boolean;
+  /** `--dry-run` — только показать план. */
+  dryRun?: boolean;
+  /** `--allow-outside` — разрешить файловые операции вне проекта. */
+  allowOutside?: boolean;
 }
 
 export type Env = Record<string, string | undefined>;
@@ -104,6 +110,16 @@ export function resolveConfig(overrides: ConfigOverrides = {}, env: Env = proces
     stream: bool(env.AI_ASSISTANT_STREAM) ?? file.stream ?? DEFAULT_CONFIG.stream,
     profiles: mergeProfiles(DEFAULT_CONFIG.profiles, file.profiles),
     mcpServers: overrides.noMcp ? [] : (file.mcpServers ?? DEFAULT_CONFIG.mcpServers),
+    approvals: overrides.yolo
+      ? false
+      : (bool(env.AI_ASSISTANT_APPROVALS) ?? file.approvals ?? DEFAULT_CONFIG.approvals),
+    dryRun:
+      overrides.dryRun ?? bool(env.AI_ASSISTANT_DRY_RUN) ?? file.dryRun ?? DEFAULT_CONFIG.dryRun,
+    allowOutside:
+      overrides.allowOutside ??
+      bool(env.AI_ASSISTANT_ALLOW_OUTSIDE) ??
+      file.allowOutside ??
+      DEFAULT_CONFIG.allowOutside,
   };
 
   if (!(config.profile in config.profiles)) {

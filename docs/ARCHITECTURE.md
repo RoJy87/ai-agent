@@ -12,6 +12,7 @@ stdin (readline, ui/console.ts)
             ├─ core/client.ts: getClient() → OpenAI SDK на config.baseUrl, getProfile() → активный профиль
             ├─ chat.completions.create({ stream: true, tools: TOOL_SCHEMAS })
             ├─ core/streaming.ts: StreamAccumulator собирает текст и tool_calls из чанков
+            ├─ проверка: dry-run / подтверждение (ui.confirm) для изменяющих инструментов
             ├─ tools/definitions.ts: TOOL_REGISTRY → выбранный инструмент
             │    ├─ tools/filesystem.ts   read/write/replace/insert/edit/list
             │    ├─ tools/terminal.ts     run_command (execSync, блоклист долгоживущих)
@@ -77,6 +78,18 @@ stdin (readline, ui/console.ts)
 предупреждает и показывает доступные; если модель не задана и endpoint что-то вернул — берёт первую.
 Недоступный endpoint не роняет процесс: агент просто идёт с конфигом и падает уже на первом ходе
 с понятной ошибкой соединения.
+
+## Безопасность (где что проверяется)
+
+| Проверка | Где | Поведение |
+| --- | --- | --- |
+| Подтверждение `y/n/a` | `core/loop.ts` (`executeTool`) перед вызовом | отказ → инструмент не вызывается, модель получает «Отклонено» |
+| `--dry-run` | там же | возвращается `[dry-run] <инструмент>: … — не выполнено` |
+| Песочница путей | `tools/filesystem.ts` (`resolvePath`) | `null` → «Ошибка: путь вне проекта» |
+| Блоклист команд | `tools/terminal.ts` (`findDestructiveCommand`, `findLongRunningCommand`) | строка `[ЗАБЛОКИРОВАНО] …` вместо выполнения |
+
+Проверки живут в цикле и инструментах, а не в UI: инструменты остаются чистыми функциями,
+их можно тестировать без интерактива.
 
 ## Данные на диске
 

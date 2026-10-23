@@ -77,6 +77,17 @@ export class UI {
     console.log(chalk.dim(`  ${message}`));
   }
 
+  /** Подтверждение перед рискованным действием. `always` запоминается вызывающим кодом. */
+  async confirm(action: string, detail: string): Promise<"yes" | "no" | "always"> {
+    console.log(chalk.yellow(`  ? ${action}: ${detail}`));
+    const answer = (await this.ask(chalk.bold("  Разрешить? [y]es / [n]o / [a]lways: ")))
+      .trim()
+      .toLowerCase();
+
+    if (["a", "always", "всегда"].includes(answer)) return "always";
+    return ["y", "yes", "да", "д", ""].includes(answer) ? "yes" : "no";
+  }
+
   showRetry(attempt: number, delayMs: number, reason: string): void {
     console.log(
       chalk.yellow(`  ⟳ повтор ${attempt} через ${delayMs / 1000}s: ${reason.slice(0, 120)}`),

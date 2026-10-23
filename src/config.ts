@@ -74,6 +74,12 @@ export interface AppConfig {
   model?: string;
   maxToolRounds: number;
   stream: boolean;
+  /** Спрашивать подтверждение перед командами и правками файлов. */
+  approvals: boolean;
+  /** Показать план инструментов, ничего не выполняя. */
+  dryRun: boolean;
+  /** Разрешить файловым инструментам выходить за пределы проекта. */
+  allowOutside: boolean;
   profiles: Record<string, ModelProfile>;
   mcpServers: MCPServerConfig[];
 }
@@ -85,6 +91,9 @@ export const DEFAULT_CONFIG: AppConfig = {
   profile: "medium",
   maxToolRounds: 25,
   stream: true,
+  approvals: true,
+  dryRun: false,
+  allowOutside: false,
   profiles: DEFAULT_PROFILES,
   mcpServers: DEFAULT_MCP_SERVERS,
 };
