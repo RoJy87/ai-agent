@@ -36,7 +36,7 @@ export class TodoList {
       const status = typeof item.status === "string" ? item.status : "pending";
       return {
         id: String(index + 1),
-        text: String(item.text ?? "").trim(),
+        text: typeof item.text === "string" ? item.text.trim() : "",
         status: (STATUSES.has(status) ? status : "pending") as TodoStatus,
       };
     });

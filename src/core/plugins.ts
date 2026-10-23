@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ChatCompletionTool } from "openai/resources/chat/completions.js";
+import { errMsg } from "./errors.js";
 
 /**
  * Плагины — внешние `.mjs` файлы с инструментами. Код исполняется в нашем процессе,
@@ -127,7 +128,7 @@ export async function loadPlugins(options: LoadPluginsOptions = {}): Promise<Loa
     try {
       hash = fileHash(path);
     } catch (e) {
-      result.errors.push(`${file}: ${(e as Error).message}`);
+      result.errors.push(`${file}: ${errMsg(e)}`);
       continue;
     }
 
@@ -144,11 +145,11 @@ export async function loadPlugins(options: LoadPluginsOptions = {}): Promise<Loa
     }
 
     try {
-      const mod = await import(pathToFileURL(path).href);
+      const mod = (await import(pathToFileURL(path).href)) as { default?: unknown };
       const plugin = validatePlugin(mod.default, file);
       result.plugins.push({ name: plugin.name, path, tools: plugin.tools });
     } catch (e) {
-      result.errors.push(`${file}: ${(e as Error).message}`);
+      result.errors.push(`${file}: ${errMsg(e)}`);
     }
   }
 
@@ -174,11 +175,11 @@ export function pluginRegistry(plugins: LoadedPlugin[]): {
     function: {
       name: tool.name,
       description: tool.description ?? `Инструмент плагина ${tool.name}`,
-      parameters: (tool.parameters ?? {
+      parameters: tool.parameters ?? {
         type: "object",
         properties: {},
         required: [],
-      }) as ChatCompletionTool["function"]["parameters"],
+      },
     },
   }));
 

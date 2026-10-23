@@ -42,8 +42,9 @@ npm install
 npm run build
 ```
 
-Разработка: `npm run verify` — сборка, линт и тесты одной командой (`build` + `lint` + `test`).
-Отдельно: `npm run lint`, `npm test`, `npm run format`.
+Разработка: `npm run verify` — сборка, проверка типов, линт и тесты одной командой
+(`build` + `typecheck` + `lint` + `test`). Отдельно: `npm run typecheck`, `npm run lint`,
+`npm test`, `npm run format`.
 
 ### Глобальная команда `ai`
 

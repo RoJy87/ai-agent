@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { ChatCompletionTool } from "openai/resources/chat/completions.js";
 import type { MCPServerConfig } from "../config.js";
+import { errMsg } from "./errors.js";
 
 interface ConnectedServer {
   name: string;
@@ -30,8 +31,8 @@ export class MCPManager {
 
         this.servers.set(cfg.name, { name: cfg.name, client, transport });
         console.error(`  ✓ MCP ${cfg.name} подключён`);
-      } catch (e: any) {
-        console.error(`  ⚠ MCP ${cfg.name}: ошибка подключения: ${e.message}`);
+      } catch (e) {
+        console.error(`  ⚠ MCP ${cfg.name}: ошибка подключения: ${errMsg(e)}`);
       }
     }
   }
@@ -52,7 +53,7 @@ export class MCPManager {
             function: {
               name: fullName,
               description: tool.description || "",
-              parameters: (tool.inputSchema as any) || {
+              parameters: tool.inputSchema ?? {
                 type: "object",
                 properties: {},
                 required: [],
@@ -60,8 +61,8 @@ export class MCPManager {
             },
           });
         }
-      } catch (e: any) {
-        console.error(`  ⚠ MCP ${serverName}: ошибка получения tools: ${e.message}`);
+      } catch (e) {
+        console.error(`  ⚠ MCP ${serverName}: ошибка получения tools: ${errMsg(e)}`);
       }
     }
 
@@ -86,16 +87,15 @@ export class MCPManager {
 
       // Собираем текстовый контент
       const texts: string[] = [];
-      if (Array.isArray(result.content)) {
-        for (const part of result.content) {
-          if (typeof part === "object" && part.type === "text" && typeof part.text === "string") {
-            texts.push(part.text);
-          }
-        }
+      const parts: unknown[] = Array.isArray(result.content) ? result.content : [];
+      for (const part of parts) {
+        if (typeof part !== "object" || part === null) continue;
+        const { type, text } = part as { type?: unknown; text?: unknown };
+        if (type === "text" && typeof text === "string") texts.push(text);
       }
       return texts.length > 0 ? texts.join("\n") : JSON.stringify(result);
-    } catch (e: any) {
-      return `Ошибка MCP ${fullToolName}: ${e.message}`;
+    } catch (e) {
+      return `Ошибка MCP ${fullToolName}: ${errMsg(e)}`;
     }
   }
 

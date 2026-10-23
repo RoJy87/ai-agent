@@ -1,6 +1,35 @@
-import type { ChatCompletionMessageParam } from "openai/resources/chat/completions.js";
+import type {
+  ChatCompletionAssistantMessageParam,
+  ChatCompletionMessageParam,
+} from "openai/resources/chat/completions.js";
 import type { ModelProfile } from "../config.js";
 import type { ToolCall } from "./streaming.js";
+
+/**
+ * Длинный `content` у write_file в истории не нужен: модель уже записала файл,
+ * ей достаточно знать, что запись была и сколько строк. Экономит контекст.
+ */
+function compactWriteFileCall(call: ToolCall): ToolCall {
+  if (call.function.name !== "write_file") return call;
+
+  try {
+    const args = JSON.parse(call.function.arguments) as { content?: unknown };
+    if (typeof args.content === "string" && args.content.length > 500) {
+      const lines = args.content.split("\n").length;
+      return {
+        ...call,
+        function: {
+          ...call.function,
+          arguments: JSON.stringify({ ...args, content: `[записано ${lines} строк]` }),
+        },
+      };
+    }
+  } catch {
+    /* невалидный JSON оставляем как есть */
+  }
+
+  return call;
+}
 
 export class ConversationHistory {
   messages: ChatCompletionMessageParam[];
@@ -16,29 +45,10 @@ export class ConversationHistory {
   }
 
   addAssistantMessage(content: string | null, toolCalls: ToolCall[] | null): void {
-    const msg: any = { role: "assistant" };
+    const msg: ChatCompletionAssistantMessageParam = { role: "assistant" };
     if (content) msg.content = content;
     if (toolCalls && toolCalls.length > 0) {
-      // Для write_file: заменяем длинный content на summary
-      const compactCalls = toolCalls.map((tc) => {
-        if (tc.function.name === "write_file") {
-          try {
-            const args = JSON.parse(tc.function.arguments);
-            if (args.content && args.content.length > 500) {
-              const lines = args.content.split("\n").length;
-              args.content = `[записано ${lines} строк]`;
-              return {
-                ...tc,
-                function: { ...tc.function, arguments: JSON.stringify(args) },
-              };
-            }
-          } catch {
-            /* ignore */
-          }
-        }
-        return tc;
-      });
-      msg.tool_calls = compactCalls;
+      msg.tool_calls = toolCalls.map(compactWriteFileCall);
     }
     this.messages.push(msg);
   }
@@ -80,11 +90,9 @@ export class ConversationHistory {
     let total = 0;
     for (const msg of this.messages) {
       if (typeof msg.content === "string") total += msg.content.length;
-      const toolCalls = (msg as any).tool_calls;
-      if (toolCalls) {
-        for (const tc of toolCalls) {
-          total += tc.function?.arguments?.length || 0;
-          total += tc.function?.name?.length || 0;
+      if (msg.role === "assistant" && msg.tool_calls) {
+        for (const call of msg.tool_calls) {
+          total += call.function.name.length + call.function.arguments.length;
         }
       }
     }

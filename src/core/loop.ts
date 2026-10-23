@@ -2,7 +2,8 @@ import { getClient, getProfile } from "./client.js";
 import { StreamAccumulator, type TokenUsage, type ToolCall } from "./streaming.js";
 import { ConversationHistory } from "./history.js";
 import { MCPManager } from "./mcp.js";
-import { parseArguments } from "./args.js";
+import { parseArguments, str, type ToolArgs } from "./args.js";
+import { errMsg, httpStatus } from "./errors.js";
 import { TOOL_SCHEMAS, TOOL_REGISTRY } from "../tools/definitions.js";
 import { getConfig } from "./config.js";
 import { UI } from "../ui/console.js";
@@ -40,11 +41,11 @@ function checkInterrupted(): void {
 const RETRY_STATUSES = new Set([408, 409, 429, 500, 502, 503, 504]);
 const MAX_ATTEMPTS = 3;
 
-function isRetryable(e: any): boolean {
-  const status = e?.status ?? e?.response?.status;
-  if (typeof status === "number") return RETRY_STATUSES.has(status);
+function isRetryable(error: unknown): boolean {
+  const status = httpStatus(error);
+  if (status !== undefined) return RETRY_STATUSES.has(status);
   return /connection error|timeout|ECONNRESET|ETIMEDOUT|fetch failed|socket hang up/i.test(
-    String(e?.message ?? ""),
+    errMsg(error),
   );
 }
 
@@ -74,7 +75,7 @@ async function withRetry<T>(ui: UI, fn: () => Promise<T>): Promise<T> {
       if (aborted || attempt >= MAX_ATTEMPTS || !isRetryable(e)) throw e;
 
       const delay = 1000 * 2 ** (attempt - 1);
-      ui.showRetry(attempt, delay, (e as Error).message);
+      ui.showRetry(attempt, delay, errMsg(e));
       await sleep(delay);
       checkInterrupted();
     }
@@ -91,18 +92,14 @@ const SUMMARY_PROMPT =
 function messagesToText(messages: ChatCompletionMessageParam[]): string {
   const parts: string[] = [];
   for (const msg of messages) {
-    const role = msg.role;
-    const content =
-      typeof (msg as { content?: unknown }).content === "string"
-        ? (msg as { content: string }).content
+    const content = "content" in msg && typeof msg.content === "string" ? msg.content : "";
+    const calls =
+      msg.role === "assistant" && msg.tool_calls
+        ? msg.tool_calls.map((call) => call.function.name).join(", ")
         : "";
-    const toolCalls = (msg as { tool_calls?: { function?: { name?: string } }[] }).tool_calls;
-    const calls = toolCalls
-      ?.map((tc) => tc.function?.name)
-      .filter(Boolean)
-      .join(", ");
-    if (content) parts.push(`${role}: ${content}`);
-    else if (calls) parts.push(`${role}: вызваны инструменты ${calls}`);
+
+    if (content) parts.push(`${msg.role}: ${content}`);
+    else if (calls) parts.push(`${msg.role}: вызваны инструменты ${calls}`);
   }
   return parts.join("\n").slice(0, 12000);
 }
@@ -173,15 +170,18 @@ const APPROVAL_TOOLS = new Set([
 /** «always» в рамках одного запуска агента. */
 const _alwaysAllowed = new Set<string>();
 
-function approvalDetail(name: string, args: Record<string, any>): string {
-  if (name === "run_command") return String(args.command ?? "");
-  if (name === "apply_patch") return `${args.path ?? ""} (правок: ${args.edits?.length ?? "?"})`;
-  return String(args.path ?? "");
+function approvalDetail(name: string, args: ToolArgs): string {
+  if (name === "run_command") return str(args.command);
+  if (name === "apply_patch") {
+    const count = Array.isArray(args.edits) ? args.edits.length : "?";
+    return `${str(args.path)} (правок: ${count})`;
+  }
+  return str(args.path);
 }
 
 async function executeTool(
   name: string,
-  args: Record<string, any>,
+  args: ToolArgs,
   ui: UI,
   mcpManager?: MCPManager,
 ): Promise<string> {
@@ -195,7 +195,7 @@ async function executeTool(
   }
 
   if ("_error" in args) {
-    const result = `Ошибка: невалидный JSON в аргументах: ${(args._raw || "").slice(0, 200)}`;
+    const result = `Ошибка: невалидный JSON в аргументах: ${str(args._raw).slice(0, 200)}`;
     ui.showToolResult(name, result);
     return result;
   }
@@ -217,16 +217,16 @@ async function executeTool(
   if (handler) {
     try {
       result = await handler(args);
-    } catch (e: any) {
-      result = `Ошибка ${name}: ${e.message}`;
+    } catch (e) {
+      result = `Ошибка ${name}: ${errMsg(e)}`;
     }
   }
   // MCP-инструменты
   else if (mcpManager?.hasTool(name)) {
     try {
       result = await mcpManager.callTool(name, args);
-    } catch (e: any) {
-      result = `Ошибка MCP ${name}: ${e.message}`;
+    } catch (e) {
+      result = `Ошибка MCP ${name}: ${errMsg(e)}`;
     }
   } else {
     result = `Ошибка: неизвестный инструмент '${name}'`;
@@ -246,9 +246,9 @@ async function requestStream(body: Record<string, unknown>, options: { signal?: 
         { ...params, stream_options: { include_usage: true } },
         options,
       );
-    } catch (e: any) {
+    } catch (e) {
       // бэкенд может не знать stream_options: живём без точных токенов, но не падаем
-      if (options.signal?.aborted || !/stream_options|include_usage/i.test(String(e?.message))) {
+      if (options.signal?.aborted || !/stream_options|include_usage/i.test(errMsg(e))) {
         throw e;
       }
       _streamUsageSupported = false;

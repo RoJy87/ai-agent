@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "fs";
 import { spawnSync } from "child_process";
 import { join, relative } from "path";
 import { getWorkingDir, SKIP_DIRS, SKIP_EXTENSIONS } from "./filesystem.js";
+import { errMsg } from "../core/errors.js";
 
 const MAX_RESULTS = 200;
 
@@ -50,8 +51,8 @@ export function toolSearchFiles(pattern: string, glob?: string): string {
   let regex: RegExp;
   try {
     regex = new RegExp(pattern, "i");
-  } catch (e: any) {
-    return `Ошибка в regex: ${e.message}`;
+  } catch (e) {
+    return `Ошибка в regex: ${errMsg(e)}`;
   }
 
   const allFiles = walkFiles(root, root);

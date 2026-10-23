@@ -52,9 +52,11 @@ MCP-серверы, любой OpenAI-совместимый endpoint (LM Studio
 | P5.2 Git (read-only) | `tools/git.ts`: `git_status`, `git_diff` (staged/stat/path), `git_log`; мутирующих операций нет. E2E: статус ` M app.py`, diff с добавленной строкой, 1 коммит |
 | P5.3 Плагины | `core/plugins.ts`: `.mjs` из `~/.config/ai-assistant/plugins`, подтверждение при загрузке, одобрение по sha256 (`plugins-approved.json`), `--no-plugins`. E2E: `a` → тул вызван, второй запуск без вопроса |
 | P5.4 Суммаризация | `--summarize`: старейший обмен уходит модели на сжатие, резюме встаёт после системного промпта; при сбое — тихая деградация к обрезке |
+| P5.5 Гигиена типов | граница инструментов типизирована: `ToolArgs` + `str/num/flag/textEdits` в `core/args.ts`, `errMsg`/`httpStatus` в `core/errors.ts`; ESLint `recommendedTypeChecked` для `src` — 0 ошибок (было 144) |
+| P5.6 Разделение tsconfig | `tsconfig.json` (src+test, noEmit) для линта и проверки типов, `tsconfig.build.json` — только `src` для сборки; `npm run typecheck` в гейте |
 | Документация | `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/STATE.md`, README |
 
-Гейт: `npm run verify` (build + lint + test) — зелёный на коммитах P0–P5 (135 тестов).
+Гейт: `npm run verify` (build + typecheck + lint + test) — зелёный на коммитах P0–P5 (135 тестов).
 
 ## Решения (ADR)
 
@@ -83,6 +85,8 @@ MCP-серверы, любой OpenAI-совместимый endpoint (LM Studio
 | 21 | Git-инструменты только на чтение | коммит — решение человека; агент показывает diff, но не фиксирует |
 | 22 | Одобрение плагина по sha256, а не по имени | правка файла плагина = новый код = новый вопрос; переименование не обманет |
 | 23 | `--summarize` по умолчанию выключен | сжатие — лишние вызовы модели и недетерминизм; включается осознанно |
+| 24 | Аргументы инструментов — `unknown`, приведение в реестре (`str/num/flag/textEdits`) | модель присылает произвольный JSON; наружу из реестра выходят только настоящие типы, внутри — никаких `any` |
+| 25 | `test/` линтуется без type-aware правил | типы тестов проверяет `tsc` (tsconfig включает `test/`), а `no-unsafe-*` на моках и `as any` в фикстурах даёт только шум |
 
 ## Грабли (проверено на этой машине)
 

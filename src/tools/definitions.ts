@@ -11,6 +11,7 @@ import {
 import { toolRunCommand } from "./terminal.js";
 import { toolGitDiff, toolGitLog, toolGitStatus } from "./git.js";
 import { toolTodo } from "../core/todo.js";
+import { flag, num, str, textEdits, type ToolArgs } from "../core/args.js";
 import { toolGlobFiles, toolSearchFiles } from "./search.js";
 import { toolWebFetch, toolWebSearch } from "./web.js";
 
@@ -291,31 +292,38 @@ export const TOOL_SCHEMAS: ChatCompletionTool[] = [
 
 // ── Реестр: имя → функция ──────────────────────────────────────────────────
 
-type ToolFunction = (args: Record<string, any>) => string | Promise<string>;
+type ToolFunction = (args: ToolArgs) => string | Promise<string>;
 
 export const TOOL_REGISTRY = new Map<string, ToolFunction>();
-TOOL_REGISTRY.set("read_file", (a) => toolReadFile(a.path, a.offset, a.limit));
-TOOL_REGISTRY.set("apply_patch", (a) => toolApplyPatch(a.path, a.edits));
-TOOL_REGISTRY.set("glob_files", (a) => toolGlobFiles(a.pattern));
-TOOL_REGISTRY.set("web_fetch", (a) => toolWebFetch(a.url, a.max_chars));
-TOOL_REGISTRY.set("write_file", (a) => toolWriteFile(a.path, a.content));
-TOOL_REGISTRY.set("replace_lines", (a) => toolReplaceLines(a.path, a.start, a.end, a.content));
-TOOL_REGISTRY.set("insert_lines", (a) => toolInsertLines(a.path, a.after_line, a.content));
-TOOL_REGISTRY.set("edit_file", (a) => toolEditFile(a.path, a.old_text, a.new_text));
-TOOL_REGISTRY.set("list_files", (a) => toolListFiles(a.path));
-TOOL_REGISTRY.set("run_command", (a) => toolRunCommand(a.command, a.timeout));
-TOOL_REGISTRY.set("search_files", (a) => toolSearchFiles(a.pattern, a.glob));
-TOOL_REGISTRY.set("web_search", (a) => toolWebSearch(a.query));
+
+TOOL_REGISTRY.set("read_file", (a) => toolReadFile(str(a.path), num(a.offset), num(a.limit)));
+TOOL_REGISTRY.set("apply_patch", (a) => toolApplyPatch(str(a.path), textEdits(a.edits)));
+TOOL_REGISTRY.set("glob_files", (a) => toolGlobFiles(str(a.pattern)));
+TOOL_REGISTRY.set("web_fetch", (a) => toolWebFetch(str(a.url), num(a.max_chars)));
+TOOL_REGISTRY.set("write_file", (a) => toolWriteFile(str(a.path), str(a.content)));
+TOOL_REGISTRY.set("replace_lines", (a) =>
+  toolReplaceLines(str(a.path), num(a.start) ?? 0, num(a.end) ?? 0, str(a.content)),
+);
+TOOL_REGISTRY.set("insert_lines", (a) =>
+  toolInsertLines(str(a.path), num(a.after_line) ?? 0, str(a.content)),
+);
+TOOL_REGISTRY.set("edit_file", (a) => toolEditFile(str(a.path), str(a.old_text), str(a.new_text)));
+TOOL_REGISTRY.set("list_files", (a) => toolListFiles(str(a.path) || undefined));
+TOOL_REGISTRY.set("run_command", (a) => toolRunCommand(str(a.command), num(a.timeout)));
+TOOL_REGISTRY.set("search_files", (a) => toolSearchFiles(str(a.pattern), str(a.glob) || undefined));
+TOOL_REGISTRY.set("web_search", (a) => toolWebSearch(str(a.query)));
 TOOL_REGISTRY.set("todo", (a) => toolTodo(a.items));
 TOOL_REGISTRY.set("git_status", () => toolGitStatus());
-TOOL_REGISTRY.set("git_diff", (a) => toolGitDiff({ staged: a.staged, path: a.path, stat: a.stat }));
-TOOL_REGISTRY.set("git_log", (a) => toolGitLog(a.limit));
+TOOL_REGISTRY.set("git_diff", (a) =>
+  toolGitDiff({ staged: flag(a.staged), path: str(a.path) || undefined, stat: flag(a.stat) }),
+);
+TOOL_REGISTRY.set("git_log", (a) => toolGitLog(num(a.limit)));
 
 // ── Динамическое расширение (MCP) ──────────────────────────────────────────
 
 export function registerTools(
   schemas: ChatCompletionTool[],
-  handler: (toolName: string, args: Record<string, any>) => Promise<string>,
+  handler: (toolName: string, args: ToolArgs) => Promise<string>,
 ): void {
   for (const schema of schemas) {
     const name = schema.function?.name;

@@ -17,6 +17,7 @@ import { Command } from "commander";
 
 import { getClient, getProfile, listModels } from "./core/client.js";
 import { resolveConfig, activeProfile, setConfig, getConfig } from "./core/config.js";
+import { errMsg } from "./core/errors.js";
 import { ConversationHistory } from "./core/history.js";
 import { runAgentTurn, interruptCurrentTurn } from "./core/loop.js";
 import { MCPManager } from "./core/mcp.js";
@@ -40,6 +41,22 @@ import { setWorkingDir as termSetWorkingDir } from "./tools/terminal.js";
 import { registerTools } from "./tools/definitions.js";
 import { UI } from "./ui/console.js";
 
+interface CliOptions {
+  path?: string;
+  profile?: string;
+  model?: string;
+  baseUrl?: string;
+  config?: string;
+  maxRounds?: number;
+  /** commander выставляет false для --no-mcp / --no-plugins */
+  mcp?: boolean;
+  plugins?: boolean;
+  yolo?: boolean;
+  dryRun?: boolean;
+  allowOutside?: boolean;
+  summarize?: boolean;
+}
+
 const program = new Command();
 
 program
@@ -57,7 +74,7 @@ program
   .option("--dry-run", "Показать план инструментов, ничего не выполняя")
   .option("--allow-outside", "Разрешить файловые операции вне директории проекта")
   .option("--summarize", "Сжимать старую часть истории моделью вместо обрезки")
-  .action(async (opts) => {
+  .action(async (opts: CliOptions) => {
     // ── Конфиг: дефолты < файл < env < флаги ──────────────────────────
     let config;
     try {
@@ -75,7 +92,7 @@ program
         summarize: opts.summarize === true,
       });
     } catch (e) {
-      console.error(`Ошибка конфига: ${(e as Error).message}`);
+      console.error(`Ошибка конфига: ${errMsg(e)}`);
       process.exit(1);
     }
     setConfig(config);
@@ -181,7 +198,7 @@ program
       try {
         saveSession(session);
       } catch (e) {
-        ui.showWarning(`Не удалось сохранить сессию: ${(e as Error).message}`);
+        ui.showWarning(`Не удалось сохранить сессию: ${errMsg(e)}`);
       }
     };
 
@@ -278,7 +295,7 @@ program
               `Продолжаю ${target.id}: сообщений ${loaded.messages.length}, ходов ${target.turns}`,
             );
           } catch (e) {
-            ui.showWarning((e as Error).message);
+            ui.showWarning(errMsg(e));
           }
           return true;
         }
@@ -341,12 +358,14 @@ program
           session.meta.usage.prompt += usage.prompt;
           session.meta.usage.completion += usage.completion;
           persist();
-        } catch (e: any) {
-          if (e.name === "InterruptedError" || e.message === "Interrupted") {
+        } catch (e) {
+          const name = e instanceof Error ? e.name : "";
+          const message = errMsg(e);
+          if (name === "InterruptedError" || message === "Interrupted") {
             ui.showInterrupted();
             continue;
           }
-          if (e.name === "AbortError" || e.message?.includes("aborted")) {
+          if (name === "AbortError" || message.includes("aborted")) {
             ui.showInterrupted();
             continue;
           }
@@ -369,7 +388,7 @@ async function probeModels(requested?: string): Promise<string[]> {
   } catch (e) {
     console.log(
       `  ${requested ? `Модель: ${requested}` : "Список моделей недоступен"}` +
-        ` (endpoint не ответил: ${(e as Error).message})`,
+        ` (endpoint не ответил: ${errMsg(e)})`,
     );
     return [];
   }

@@ -8,6 +8,7 @@ import {
   type MCPServerConfig,
   type ModelProfile,
 } from "../config.js";
+import { errMsg } from "./errors.js";
 import { pluginsDir as defaultPluginsDir } from "./plugins.js";
 
 /** Что пришло из CLI-флагов. Всё опционально — отсутствующее не переопределяет. */
@@ -52,16 +53,16 @@ function readConfigFile(path: string): PartialConfig {
   try {
     raw = readFileSync(path, "utf-8");
   } catch (e) {
-    throw new Error(`Не читается конфиг ${path}: ${(e as Error).message}`, { cause: e });
+    throw new Error(`Не читается конфиг ${path}: ${errMsg(e)}`, { cause: e });
   }
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error("ожидался JSON-объект");
     }
-    return parsed as PartialConfig;
+    return parsed;
   } catch (e) {
-    throw new Error(`Битый JSON в конфиге ${path}: ${(e as Error).message}`, { cause: e });
+    throw new Error(`Битый JSON в конфиге ${path}: ${errMsg(e)}`, { cause: e });
   }
 }
 

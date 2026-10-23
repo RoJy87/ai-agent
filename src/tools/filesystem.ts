@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } 
 import { isAbsolute, resolve, relative, join } from "path";
 import { readdirSync } from "fs";
 import { diffStat, diffSummary } from "./diff.js";
+import { errMsg } from "../core/errors.js";
 
 let _workingDir = "";
 let _allowOutside = false;
@@ -147,8 +148,8 @@ export function undoLastFileEdit(): string {
     }
     writeFileSync(entry.path, entry.prev, "utf-8");
     return `Откат: восстановлено прежнее содержимое ${entry.path}`;
-  } catch (e: any) {
-    return `Ошибка отката ${entry.path}: ${e.message}`;
+  } catch (e) {
+    return `Ошибка отката ${entry.path}: ${errMsg(e)}`;
   }
 }
 
@@ -167,8 +168,8 @@ export function toolReadFile(path: string, offset?: number, limit?: number): str
   let content: string;
   try {
     content = readFileSync(resolved, "utf-8");
-  } catch (e: any) {
-    return `Ошибка чтения ${path}: ${e.message}`;
+  } catch (e) {
+    return `Ошибка чтения ${path}: ${errMsg(e)}`;
   }
 
   const lines = content.split("\n");
@@ -193,8 +194,8 @@ export function toolWriteFile(path: string, content: string): string {
     const dir = resolve(resolved, "..");
     mkdirSync(dir, { recursive: true });
     writeFileSync(resolved, content, "utf-8");
-  } catch (e: any) {
-    return `Ошибка записи ${path}: ${e.message}`;
+  } catch (e) {
+    return `Ошибка записи ${path}: ${errMsg(e)}`;
   }
   rememberForUndo(resolved, prev);
 
@@ -210,15 +211,15 @@ export function toolEditFile(path: string, oldText: string, newText: string): st
   let content: string;
   try {
     content = readFileSync(resolved, "utf-8");
-  } catch (e: any) {
-    return `Ошибка чтения ${path}: ${e.message}`;
+  } catch (e) {
+    return `Ошибка чтения ${path}: ${errMsg(e)}`;
   }
   if (!content.includes(oldText)) return `Ошибка: текст для замены не найден в ${path}`;
   const newContent = content.replace(oldText, newText);
   try {
     writeFileSync(resolved, newContent, "utf-8");
-  } catch (e: any) {
-    return `Ошибка записи ${path}: ${e.message}`;
+  } catch (e) {
+    return `Ошибка записи ${path}: ${errMsg(e)}`;
   }
   rememberForUndo(resolved, content);
   const diff = diffSummary(content, newContent);
@@ -239,8 +240,8 @@ export function toolReplaceLines(
   let fileContent: string;
   try {
     fileContent = readFileSync(resolved, "utf-8");
-  } catch (e: any) {
-    return `Ошибка чтения ${path}: ${e.message}`;
+  } catch (e) {
+    return `Ошибка чтения ${path}: ${errMsg(e)}`;
   }
   const lines = fileContent.split("\n");
   const total = lines.length;
@@ -254,8 +255,8 @@ export function toolReplaceLines(
   const result = [...lines.slice(0, start - 1), ...newLines, ...lines.slice(end)];
   try {
     writeFileSync(resolved, result.join("\n"), "utf-8");
-  } catch (e: any) {
-    return `Ошибка записи ${path}: ${e.message}`;
+  } catch (e) {
+    return `Ошибка записи ${path}: ${errMsg(e)}`;
   }
   rememberForUndo(resolved, fileContent);
   const replaced = end - start + 1;
@@ -272,8 +273,8 @@ export function toolInsertLines(path: string, afterLine: number, content: string
   let fileContent: string;
   try {
     fileContent = readFileSync(resolved, "utf-8");
-  } catch (e: any) {
-    return `Ошибка чтения ${path}: ${e.message}`;
+  } catch (e) {
+    return `Ошибка чтения ${path}: ${errMsg(e)}`;
   }
   const lines = fileContent.split("\n");
   const total = lines.length;
@@ -285,8 +286,8 @@ export function toolInsertLines(path: string, afterLine: number, content: string
   const result = [...lines.slice(0, afterLine), ...newLines, ...lines.slice(afterLine)];
   try {
     writeFileSync(resolved, result.join("\n"), "utf-8");
-  } catch (e: any) {
-    return `Ошибка записи ${path}: ${e.message}`;
+  } catch (e) {
+    return `Ошибка записи ${path}: ${errMsg(e)}`;
   }
   rememberForUndo(resolved, fileContent);
   const diff = diffSummary(fileContent, result.join("\n"));
@@ -313,8 +314,8 @@ export function toolApplyPatch(
   let content: string;
   try {
     content = readFileSync(resolved, "utf-8");
-  } catch (e: any) {
-    return `Ошибка чтения ${path}: ${e.message}`;
+  } catch (e) {
+    return `Ошибка чтения ${path}: ${errMsg(e)}`;
   }
 
   const before = content;
@@ -341,8 +342,8 @@ export function toolApplyPatch(
 
   try {
     writeFileSync(resolved, content, "utf-8");
-  } catch (e: any) {
-    return `Ошибка записи ${path}: ${e.message}`;
+  } catch (e) {
+    return `Ошибка записи ${path}: ${errMsg(e)}`;
   }
 
   rememberForUndo(resolved, before);

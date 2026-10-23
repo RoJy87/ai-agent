@@ -132,12 +132,19 @@ export function toolRunCommand(command: string, timeout: number = 60): string {
       shell: "/bin/sh",
     });
     return `[OK]\n${output || "(нет вывода)"}`;
-  } catch (e: any) {
+  } catch (error) {
+    const e = error as {
+      killed?: boolean;
+      signal?: string;
+      stdout?: string;
+      stderr?: string;
+      status?: number;
+    };
     if (e.killed || e.signal === "SIGTERM") {
       return `[ТАЙМАУТ] Команда превысила ${timeout}s: ${command}`;
     }
-    const stdout = e.stdout || "";
-    const stderr = e.stderr || "";
+    const stdout = e.stdout ?? "";
+    const stderr = e.stderr ?? "";
     const parts = [`[ОШИБКА] код возврата: ${e.status ?? -1}`];
     if (stdout) parts.push(stdout);
     if (stderr) parts.push(`STDERR:\n${stderr}`);

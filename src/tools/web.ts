@@ -1,4 +1,5 @@
 import { htmlTitle, htmlToText, truncate } from "./html.js";
+import { errMsg } from "../core/errors.js";
 
 export async function toolWebSearch(query: string): Promise<string> {
   // Используем DuckDuckGo HTML API — не требует ключей и библиотек
@@ -46,8 +47,8 @@ export async function toolWebSearch(query: string): Promise<string> {
     }
 
     return results.map((r, i) => `${i + 1}. ${r.title}\n   ${r.snippet}\n   ${r.url}`).join("\n\n");
-  } catch (e: any) {
-    return `Ошибка поиска: ${e.message}`;
+  } catch (e) {
+    return `Ошибка поиска: ${errMsg(e)}`;
   }
 }
 
@@ -77,7 +78,7 @@ export async function toolWebFetch(url: string, maxChars = 12000): Promise<strin
       .filter(Boolean)
       .join("\n");
     return `${head}\n\n${truncate(text, maxChars)}`;
-  } catch (e: any) {
-    return `Ошибка запроса ${target}: ${e.message}`;
+  } catch (e) {
+    return `Ошибка запроса ${target}: ${errMsg(e)}`;
   }
 }

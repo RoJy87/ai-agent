@@ -9,6 +9,20 @@
 
 import { Command } from "commander";
 import { resolveConfig, activeProfile, setConfig } from "./core/config.js";
+import { errMsg } from "./core/errors.js";
+
+interface ModelsResponse {
+  data?: { id?: string }[];
+}
+
+interface ChatResponse {
+  choices?: {
+    message?: {
+      content?: string | null;
+      tool_calls?: { function?: { name?: string } }[];
+    };
+  }[];
+}
 
 const program = new Command()
   .option("-u, --base-url <url>", "OpenAI-совместимый endpoint")
@@ -16,7 +30,7 @@ const program = new Command()
   .option("-c, --config <path>", "Путь к файлу конфига")
   .parse();
 
-const opts = program.opts();
+const opts = program.opts<{ baseUrl?: string; model?: string; config?: string }>();
 
 async function checkServer(baseUrl: string, apiKey: string): Promise<string[]> {
   console.log("1. Проверяю соединение с endpoint...");
@@ -29,7 +43,7 @@ async function checkServer(baseUrl: string, apiKey: string): Promise<string[]> {
       console.log(`   ✗ Endpoint ответил HTTP ${resp.status}`);
       return [];
     }
-    const data = (await resp.json()) as { data?: { id?: string }[] };
+    const data = (await resp.json()) as ModelsResponse;
     const models = (data.data ?? []).map((m) => m.id).filter((id): id is string => Boolean(id));
 
     if (models.length === 0) {
@@ -40,8 +54,8 @@ async function checkServer(baseUrl: string, apiKey: string): Promise<string[]> {
     console.log("   Доступные модели:");
     for (const m of models) console.log(`     → ${m}`);
     return models;
-  } catch (e: any) {
-    console.log(`   ✗ Сервер недоступен: ${e.message}`);
+  } catch (e) {
+    console.log(`   ✗ Сервер недоступен: ${errMsg(e)}`);
     console.log("     → LM Studio: Local Server → Start Server");
     console.log("     → Ollama: ollama serve");
     return [];
@@ -62,16 +76,16 @@ async function checkModel(baseUrl: string, apiKey: string, modelId: string): Pro
       }),
       signal: AbortSignal.timeout(60000),
     });
-    const data = (await resp.json()) as any;
+    const data = (await resp.json()) as ChatResponse;
     const answer = data.choices?.[0]?.message?.content;
     if (!answer) {
       console.log(`   ✗ Пустой ответ: ${JSON.stringify(data).slice(0, 200)}`);
       return false;
     }
-    console.log(`   ✓ Модель отвечает: '${String(answer).trim()}'`);
+    console.log(`   ✓ Модель отвечает: '${answer.trim()}'`);
     return true;
-  } catch (e: any) {
-    console.log(`   ✗ Ошибка: ${e.message}`);
+  } catch (e) {
+    console.log(`   ✗ Ошибка: ${errMsg(e)}`);
     return false;
   }
 }
@@ -108,7 +122,7 @@ async function checkFunctionCalling(
       }),
       signal: AbortSignal.timeout(120000),
     });
-    const data = (await resp.json()) as any;
+    const data = (await resp.json()) as ChatResponse;
     const message = data.choices?.[0]?.message ?? {};
     const toolCalls = message.tool_calls ?? [];
 
@@ -117,20 +131,20 @@ async function checkFunctionCalling(
       return true;
     }
 
-    const content = message.content || "";
+    const content = message.content ?? "";
     if (content) {
       console.log("   ⚠ Модель ответила текстом вместо tool_call:");
       console.log(`     ${content.slice(0, 100)}`);
       console.log("     → Function calling может не поддерживаться этой моделью");
     }
     return false;
-  } catch (e: any) {
-    console.log(`   ✗ Ошибка: ${e.message}`);
+  } catch (e) {
+    console.log(`   ✗ Ошибка: ${errMsg(e)}`);
     return false;
   }
 }
 
-async function main() {
+async function main(): Promise<void> {
   console.log("=".repeat(50));
   console.log("  AI Assistant (TS) — проверка соединения");
   console.log("=".repeat(50));
@@ -162,9 +176,13 @@ async function main() {
   console.log();
   console.log("=".repeat(50));
   console.log("Чтобы закрепить модель, положи в конфиг:");
-  console.log(`  ~/.config/ai-assistant/config.json`);
+  console.log("  ~/.config/ai-assistant/config.json");
   console.log(`  { "model": "${model}" }`);
   console.log("=".repeat(50));
 }
 
-main();
+// Явный отказ процесса вместо «плавающего» промиса: скрипт диагностический.
+main().catch((e: unknown) => {
+  console.error(`Ошибка проверки: ${errMsg(e)}`);
+  process.exit(1);
+});

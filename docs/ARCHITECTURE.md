@@ -36,7 +36,8 @@ stdin (readline, ui/console.ts)
 | `src/core/config.ts` | разрешение конфига (файл → env → флаги), валидация, синглтон `getConfig()` | новый источник настроек |
 | `src/core/client.ts` | OpenAI-клиент из конфига, `listModels()` | смена транспорта/провайдера |
 | `src/core/loop.ts` | агентный цикл, стриминг/нестриминг, исполнение тулов, прерывание | логика хода, лимиты, ретраи |
-| `src/core/args.ts` | разбор и починка JSON-аргументов tool_call | разбор аргументов |
+| `src/core/args.ts` | разбор/починка JSON-аргументов + сужение типов (`str/num/flag/textEdits`) | разбор аргументов |
+| `src/core/errors.ts` | `errMsg(error)` и `httpStatus(error)` для `unknown` из catch | обработка ошибок |
 | `src/core/streaming.ts` | аккумулятор чанков, сборка tool_calls, фолбэк-парсер | разбор ответа модели |
 | `src/core/history.ts` | история сообщений, обрезка старых обменов, сжатие `write_file` | контекст, компакция |
 | `src/core/mcp.ts` | запуск MCP-серверов по stdio, список тулов, вызов | MCP-поведение |
@@ -106,6 +107,13 @@ stdin (readline, ui/console.ts)
 Рабочую директорию получают `tools/filesystem.ts` и `tools/terminal.ts` через `setWorkingDir`.
 Стек отката (`/undo`) живёт в памяти процесса; сессии хранят сообщения, метаданные, число ходов
 и суммарные токены. При `XDG_CONFIG_HOME`/`XDG_DATA_HOME` пути сдвигаются соответственно.
+
+## Типы и сборка
+
+- `tsconfig.json` — dev/lint: `src` + `test`, `noEmit`. Его читает ESLint (`projectService`) и `npm run typecheck`.
+- `tsconfig.build.json` — только `src`, кладёт JS в `dist`. Его запускает `npm run build`.
+- Аргументы инструментов снаружи — `unknown` (`ToolArgs`); приведение к настоящим типам делает реестр
+  в `tools/definitions.ts` через `str/num/flag/textEdits`. Внутри инструментов `any` нет.
 
 ## Тесты
 

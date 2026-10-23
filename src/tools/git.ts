@@ -1,5 +1,6 @@
 import { execFileSync } from "child_process";
 import { getWorkingDir } from "./filesystem.js";
+import { errMsg } from "../core/errors.js";
 
 const MAX_LINES = 200;
 
@@ -14,9 +15,10 @@ function git(args: string[]): string {
       maxBuffer: 10 * 1024 * 1024,
     });
     return out.trim();
-  } catch (e: any) {
-    const stderr = typeof e?.stderr === "string" ? e.stderr.trim() : "";
-    return `Ошибка git ${args.join(" ")}: ${stderr || e?.message || "неизвестная ошибка"}`;
+  } catch (error) {
+    const e = error as { stderr?: unknown };
+    const stderr = typeof e.stderr === "string" ? e.stderr.trim() : "";
+    return `Ошибка git ${args.join(" ")}: ${stderr || errMsg(error)}`;
   }
 }
 

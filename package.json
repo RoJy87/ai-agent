@@ -28,7 +28,7 @@
   },
   "scripts": {
     "clean": "rimraf dist",
-    "build": "npm run clean && tsc",
+    "build": "rimraf dist && tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "dev": "npm run build && node dist/main.js",
     "lint": "eslint .",
@@ -36,8 +36,9 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify": "npm run build && npm run lint && npm run test",
-    "test:connection": "npm run build && node dist/test_connection.js"
+    "verify": "npm run build && npm run typecheck && npm run lint && npm run test",
+    "test:connection": "npm run build && node dist/test_connection.js",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",

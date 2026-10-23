@@ -42,10 +42,9 @@
 - [x] `web_fetch` — чтение URL (HTML → текст, без зависимостей)
 - [x] `apply_patch` — мультиханковый exact match, атомарный
 - [x] Ретраи с backoff на 429/5xx/сетевые сбои (3 попытки, прерываются Ctrl+C)
-- [ ] `recommendedTypeChecked` в ESLint — ОТЛОЖЕНО: требует типизации границы
-      инструментов (`ToolArgs = Record<string, unknown>` + узкие хелперы) и отдельного
-      tsconfig для `test/`; смешивать с правками поведения инструментов не стали.
-      Замер: 118 ошибок, из них ~110 — семейство `no-unsafe-*` по `any` на границе.
+- [x] `recommendedTypeChecked` в ESLint: граница модели типизирована (`ToolArgs` + `str/num/flag/textEdits`,
+      `errMsg`/`httpStatus`), 0 ошибок; `test/` линтуется без type-aware правил (типы проверяет `tsc`)
+- [x] Разделены `tsconfig.json` (dev/lint: src+test, noEmit) и `tsconfig.build.json` (build: только src)
 
 ## P4 — Безопасность  (сделано, см. STATE)
 

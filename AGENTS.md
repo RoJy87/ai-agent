@@ -46,7 +46,7 @@
 ## 3. Гейт перед коммитом (обязательно)
 
 ```bash
-npm run verify     # build + lint + test
+npm run verify     # build + typecheck + lint + test
 ```
 
 Коммит без зелёного `verify` не делается. Если `verify` красный — сначала починить,

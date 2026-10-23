@@ -1,5 +1,6 @@
 import chalk from "chalk";
 import { createInterface } from "readline";
+import { errMsg } from "../core/errors.js";
 
 export class UI {
   private _streaming = false;
@@ -209,8 +210,8 @@ export class UI {
     console.log(chalk.yellow("\nПрервано."));
   }
 
-  showError(e: Error): void {
-    console.log(chalk.red(`\nОшибка: ${e.message}`));
+  showError(error: unknown): void {
+    console.log(chalk.red(`\nОшибка: ${errMsg(error)}`));
   }
 
   showGoodbye(): void {
