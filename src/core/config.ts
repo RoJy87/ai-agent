@@ -31,6 +31,8 @@ export interface ConfigOverrides {
   summarize?: boolean;
   /** `--no-plugins` — не грузить внешние плагины. */
   noPlugins?: boolean;
+  /** `--no-subagents` — запретить делегирование. */
+  noSubagents?: boolean;
 }
 
 export type Env = Record<string, string | undefined>;
@@ -127,6 +129,17 @@ export function resolveConfig(overrides: ConfigOverrides = {}, env: Env = proces
     pluginsDir: overrides.noPlugins
       ? ""
       : (env.AI_ASSISTANT_PLUGINS_DIR ?? file.pluginsDir ?? defaultPluginsDir(env)),
+    subagents: overrides.noSubagents
+      ? false
+      : (bool(env.AI_ASSISTANT_SUBAGENTS) ?? file.subagents ?? DEFAULT_CONFIG.subagents),
+    subagentRounds:
+      num(env.AI_ASSISTANT_SUBAGENT_ROUNDS) ?? file.subagentRounds ?? DEFAULT_CONFIG.subagentRounds,
+    subagentTimeoutMs:
+      num(env.AI_ASSISTANT_SUBAGENT_TIMEOUT_MS) ??
+      file.subagentTimeoutMs ??
+      DEFAULT_CONFIG.subagentTimeoutMs,
+    maxDelegations:
+      num(env.AI_ASSISTANT_MAX_DELEGATIONS) ?? file.maxDelegations ?? DEFAULT_CONFIG.maxDelegations,
     allowOutside:
       overrides.allowOutside ??
       bool(env.AI_ASSISTANT_ALLOW_OUTSIDE) ??

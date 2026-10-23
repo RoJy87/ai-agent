@@ -3,6 +3,7 @@ import { StreamAccumulator, type TokenUsage, type ToolCall } from "./streaming.j
 import { ConversationHistory } from "./history.js";
 import { MCPManager } from "./mcp.js";
 import { parseArguments, str, type ToolArgs } from "./args.js";
+import { beginTurn, endTurn, isInterrupted, turnSignal } from "./abort.js";
 import { errMsg, httpStatus } from "./errors.js";
 import { TOOL_SCHEMAS, TOOL_REGISTRY } from "../tools/definitions.js";
 import { getConfig } from "./config.js";
@@ -15,13 +16,7 @@ import type {
 
 // ── Abort mechanism for Ctrl+C ─────────────────────────────────────────────
 
-let _abortController: AbortController | null = null;
-
-export function interruptCurrentTurn(): void {
-  if (_abortController) {
-    _abortController.abort();
-  }
-}
+export { interruptTurn as interruptCurrentTurn } from "./abort.js";
 
 class InterruptedError extends Error {
   constructor() {
@@ -31,9 +26,7 @@ class InterruptedError extends Error {
 }
 
 function checkInterrupted(): void {
-  if (_abortController?.signal.aborted) {
-    throw new InterruptedError();
-  }
+  if (isInterrupted()) throw new InterruptedError();
 }
 
 // ── Ретраи: 429/5xx/сетевые сбои — не повод ронять ход ─────────────────────
@@ -52,7 +45,7 @@ function isRetryable(error: unknown): boolean {
 /** Пауза, которая прерывается Ctrl+C, а не висит до конца. */
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
-    const signal = _abortController?.signal;
+    const signal = turnSignal();
     if (signal?.aborted) return resolve();
     const timer = setTimeout(resolve, ms);
     signal?.addEventListener(
@@ -71,7 +64,7 @@ async function withRetry<T>(ui: UI, fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
     } catch (e) {
-      const aborted = _abortController?.signal.aborted;
+      const aborted = isInterrupted();
       if (aborted || attempt >= MAX_ATTEMPTS || !isRetryable(e)) throw e;
 
       const delay = 1000 * 2 ** (attempt - 1);
@@ -132,7 +125,7 @@ async function summarizeOverflow(history: ConversationHistory, ui: UI): Promise<
         max_tokens: 500,
         stream: false,
       },
-      { signal: _abortController?.signal },
+      { signal: turnSignal() },
     );
 
     const summary = response.choices[0]?.message?.content ?? "";
@@ -281,7 +274,7 @@ async function runStreamingTurn(
       temperature: profile.temperature,
       max_tokens: profile.max_tokens,
     };
-    const options = { signal: _abortController?.signal };
+    const options = { signal: turnSignal() };
 
     const stream = await withRetry(ui, () => requestStream(body, options));
 
@@ -358,7 +351,7 @@ async function runNonStreamingTurn(
           max_tokens: profile.max_tokens,
           stream: false,
         },
-        { signal: _abortController?.signal },
+        { signal: turnSignal() },
       ),
     );
 
@@ -408,7 +401,7 @@ export async function runAgentTurn(
   ui: UI,
   mcpManager?: MCPManager,
 ): Promise<TokenUsage> {
-  _abortController = new AbortController();
+  beginTurn();
 
   try {
     const allSchemas = [...TOOL_SCHEMAS];
@@ -425,6 +418,6 @@ export async function runAgentTurn(
     }
     throw e;
   } finally {
-    _abortController = null;
+    endTurn();
   }
 }

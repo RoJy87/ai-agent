@@ -179,6 +179,9 @@ export class UI {
       console.log(chalk.dim("  Список файлов..."));
     } else if (name === "web_search") {
       console.log(chalk.dim(`  Ищу в интернете: ${args.query || ""}`));
+    } else if (name === "delegate_tasks") {
+      const count = Array.isArray(args.tasks) ? args.tasks.length : 1;
+      console.log(chalk.dim(`  ⇢ запускаю субагентов: ${count} (только чтение)`));
     } else if (name.startsWith("mcp_")) {
       console.log(chalk.dim(`  MCP: ${name}`));
     } else {
@@ -187,7 +190,9 @@ export class UI {
   }
 
   showToolResult(name: string, result: string): void {
-    if (name === "run_command") {
+    if (name === "delegate_tasks") {
+      for (const line of result.split("\n")) console.log(chalk.dim(`  ${line}`));
+    } else if (name === "run_command") {
       const preview = result.length > 800 ? result.slice(0, 800) + "..." : result;
       for (const line of preview.split("\n")) {
         console.log(chalk.dim(`  ${line}`));

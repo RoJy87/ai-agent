@@ -14,6 +14,8 @@ stdin (readline, ui/console.ts)
             ├─ core/streaming.ts: StreamAccumulator собирает текст и tool_calls из чанков
             ├─ проверка: dry-run / подтверждение (ui.confirm) для изменяющих инструментов
             ├─ tools/definitions.ts: TOOL_REGISTRY → выбранный инструмент
+            │    └─ delegate_tasks → core/subagent.ts: N дочерних циклов (только чтение,
+            │       свой контекст, свой таймаут), в родителя возвращается только отчёт
             │    ├─ tools/filesystem.ts   read/write/replace/insert/edit/list
             │    ├─ tools/terminal.ts     run_command (execSync, блоклист долгоживущих)
             │    ├─ tools/search.ts       regex-обход файлов
@@ -44,6 +46,9 @@ stdin (readline, ui/console.ts)
 | `src/core/session.ts` | сохранение/загрузка сессий (`~/.local/share/ai-assistant/sessions`) | формат сессии, `/resume` |
 | `src/core/todo.ts` | чек-лист задачи: тул `todo`, `/todos`, хранение в сессии | планировщик |
 | `src/core/plugins.ts` | загрузка внешних `.mjs`, подтверждение по sha256, регистрация тулов | контракт плагинов |
+| `src/core/subagent.ts` | дочерние прогоны модели: свой контекст, только чтение, таймаут, бюджет на сессию | поведение субагентов |
+| `src/core/abort.ts` | сигнал отмены текущего хода (общий для родителя и детей) | прерывание |
+| `src/tools/delegate.ts` | тул `delegate_tasks`: проверка бюджета и сборка отчётов | политика делегирования |
 | `src/tools/git.ts` | `git_status`, `git_diff`, `git_log` — только чтение | git-интеграция |
 | `src/tools/definitions.ts` | JSON-схемы тулов + реестр имя→функция | новый инструмент |
 | `src/tools/*.ts` | реализации инструментов | поведение инструмента |
@@ -92,6 +97,7 @@ stdin (readline, ui/console.ts)
 | Песочница путей | `tools/filesystem.ts` (`resolvePath`) | `null` → «Ошибка: путь вне проекта» |
 | Блоклист команд | `tools/terminal.ts` (`findDestructiveCommand`, `findLongRunningCommand`) | строка `[ЗАБЛОКИРОВАНО] …` вместо выполнения |
 | Плагины | `core/plugins.ts` + `ui.confirm` при старте | загрузка только после `y`; `a` запоминает sha256 файла в `plugins-approved.json` |
+| Субагенты | `core/subagent.ts` | белый список инструментов проверяется ПРИ ИСПОЛНЕНИИ, не только в схемах; правки и команды недоступны |
 
 Проверки живут в цикле и инструментах, а не в UI: инструменты остаются чистыми функциями,
 их можно тестировать без интерактива.

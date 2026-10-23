@@ -11,7 +11,8 @@ import {
 import { toolRunCommand } from "./terminal.js";
 import { toolGitDiff, toolGitLog, toolGitStatus } from "./git.js";
 import { toolTodo } from "../core/todo.js";
-import { flag, num, str, textEdits, type ToolArgs } from "../core/args.js";
+import { toolDelegateTasks } from "./delegate.js";
+import { flag, num, str, strList, textEdits, type ToolArgs } from "../core/args.js";
 import { toolGlobFiles, toolSearchFiles } from "./search.js";
 import { toolWebFetch, toolWebSearch } from "./web.js";
 
@@ -276,6 +277,25 @@ export const TOOL_SCHEMAS: ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "delegate_tasks",
+      description:
+        "Run up to 3 read-only research subagents in parallel, each with its own context. Use when a question needs wide exploration (searching many files, reading docs) and you do not want to flood the main context. Subagents can only read, never modify.",
+      parameters: {
+        type: "object",
+        properties: {
+          tasks: {
+            type: "array",
+            description: "Self-contained research tasks, at most 3",
+            items: { type: "string" },
+          },
+        },
+        required: ["tasks"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "web_search",
       description:
         "Search the internet using DuckDuckGo. Returns top 5 results with title, snippet and URL.",
@@ -318,6 +338,7 @@ TOOL_REGISTRY.set("git_diff", (a) =>
   toolGitDiff({ staged: flag(a.staged), path: str(a.path) || undefined, stat: flag(a.stat) }),
 );
 TOOL_REGISTRY.set("git_log", (a) => toolGitLog(num(a.limit)));
+TOOL_REGISTRY.set("delegate_tasks", (a) => toolDelegateTasks(strList(a.tasks)));
 
 // ── Динамическое расширение (MCP) ──────────────────────────────────────────
 

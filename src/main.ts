@@ -30,6 +30,7 @@ import {
   type SessionFile,
 } from "./core/session.js";
 import { loadPlugins, pluginRegistry } from "./core/plugins.js";
+import { resetDelegations } from "./core/subagent.js";
 import { getTodoList } from "./core/todo.js";
 import { buildSystemPrompt } from "./prompts/system.js";
 import {
@@ -55,6 +56,7 @@ interface CliOptions {
   dryRun?: boolean;
   allowOutside?: boolean;
   summarize?: boolean;
+  subagents?: boolean;
 }
 
 const program = new Command();
@@ -70,6 +72,7 @@ program
   .option("--max-rounds <n>", "Лимит раундов tool calls", (v) => Number.parseInt(v, 10))
   .option("--no-mcp", "Не поднимать MCP-серверы")
   .option("--no-plugins", "Не загружать внешние плагины")
+  .option("--no-subagents", "Запретить делегирование задач субагентам")
   .option("--yolo", "Не спрашивать подтверждений перед командами и правками")
   .option("--dry-run", "Показать план инструментов, ничего не выполняя")
   .option("--allow-outside", "Разрешить файловые операции вне директории проекта")
@@ -86,6 +89,7 @@ program
         maxToolRounds: opts.maxRounds,
         noMcp: opts.mcp === false,
         noPlugins: opts.plugins === false,
+        noSubagents: opts.subagents === false,
         yolo: opts.yolo === true,
         dryRun: opts.dryRun === true,
         allowOutside: opts.allowOutside === true,
@@ -342,6 +346,7 @@ program
         if (stripped === "/clear") {
           history.clear();
           getTodoList().replace([]);
+          resetDelegations();
           ui.showCleared();
           persist();
           continue;

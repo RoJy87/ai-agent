@@ -82,6 +82,14 @@ export interface AppConfig {
   summarize: boolean;
   /** Каталог плагинов; пустая строка — плагины выключены. */
   pluginsDir: string;
+  /** Разрешить делегирование задач читающим субагентам. */
+  subagents: boolean;
+  /** Раундов tool calls на одного субагента. */
+  subagentRounds: number;
+  /** Таймаут одного субагента, мс. */
+  subagentTimeoutMs: number;
+  /** Сколько запусков субагентов разрешено за сессию. */
+  maxDelegations: number;
   /** Разрешить файловым инструментам выходить за пределы проекта. */
   allowOutside: boolean;
   profiles: Record<string, ModelProfile>;
@@ -99,6 +107,10 @@ export const DEFAULT_CONFIG: AppConfig = {
   dryRun: false,
   summarize: false,
   pluginsDir: "",
+  subagents: true,
+  subagentRounds: 8,
+  subagentTimeoutMs: 120_000,
+  maxDelegations: 3,
   allowOutside: false,
   profiles: DEFAULT_PROFILES,
   mcpServers: DEFAULT_MCP_SERVERS,
