@@ -54,6 +54,15 @@ npm run build
 npm link
 ```
 
+Если `npm link` падает с `EACCES` (npm ставит глобальные пакеты в `/usr`), root не нужен —
+достаточно обёртки в `~/.local/bin`:
+
+```bash
+mkdir -p ~/.local/bin
+printf '#!/usr/bin/env bash\nexec node %s/dist/main.js "$@"\n' "$PWD" > ~/.local/bin/ai
+chmod +x ~/.local/bin/ai
+```
+
 После этого команда `ai` доступна глобально:
 
 ```bash
@@ -124,6 +133,11 @@ ai --base-url http://localhost:11434/v1 --model qwen2.5-coder:14b
 ```
 
 Если модель из конфига не найдена на endpoint, агент покажет список доступных и возьмёт первую.
+
+Про облачные модели Ollama: локальный демон Ollama проксирует их через
+`http://localhost:11434/v1`, отдельный ключ не нужен — достаточно быть залогиненным в Ollama
+(`ollama signin`). Reasoning-модели (deepseek-v4.1-flash:cloud и подобные) при маленьком
+`max_tokens` возвращают пустой `content`: держи `max_tokens` профиля ≥ 2048.
 
 ## Запуск
 

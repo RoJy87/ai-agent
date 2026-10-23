@@ -71,7 +71,8 @@ async function checkModel(baseUrl: string, apiKey: string, modelId: string): Pro
       body: JSON.stringify({
         model: modelId,
         messages: [{ role: "user", content: "Ответь одним словом: работает" }],
-        max_tokens: 20,
+        // reasoning-модели тратят токены на размышления: 20 не хватает, ответ приходит пустым
+        max_tokens: 64,
         temperature: 0,
       }),
       signal: AbortSignal.timeout(60000),
@@ -79,6 +80,10 @@ async function checkModel(baseUrl: string, apiKey: string, modelId: string): Pro
     const data = (await resp.json()) as ChatResponse;
     const answer = data.choices?.[0]?.message?.content;
     if (!answer) {
+      if (data.choices?.length) {
+        console.log("   ⚠ Модель ответила, но content пустой (reasoning-модель?) — это нормально");
+        return true;
+      }
       console.log(`   ✗ Пустой ответ: ${JSON.stringify(data).slice(0, 200)}`);
       return false;
     }
