@@ -8,6 +8,7 @@ import {
   type MCPServerConfig,
   type ModelProfile,
 } from "../config.js";
+import { pluginsDir as defaultPluginsDir } from "./plugins.js";
 
 /** Что пришло из CLI-флагов. Всё опционально — отсутствующее не переопределяет. */
 export interface ConfigOverrides {
@@ -25,6 +26,10 @@ export interface ConfigOverrides {
   dryRun?: boolean;
   /** `--allow-outside` — разрешить файловые операции вне проекта. */
   allowOutside?: boolean;
+  /** `--summarize` — сжимать историю моделью вместо обрезки. */
+  summarize?: boolean;
+  /** `--no-plugins` — не грузить внешние плагины. */
+  noPlugins?: boolean;
 }
 
 export type Env = Record<string, string | undefined>;
@@ -115,6 +120,12 @@ export function resolveConfig(overrides: ConfigOverrides = {}, env: Env = proces
       : (bool(env.AI_ASSISTANT_APPROVALS) ?? file.approvals ?? DEFAULT_CONFIG.approvals),
     dryRun:
       overrides.dryRun ?? bool(env.AI_ASSISTANT_DRY_RUN) ?? file.dryRun ?? DEFAULT_CONFIG.dryRun,
+    summarize: overrides.summarize
+      ? true
+      : (bool(env.AI_ASSISTANT_SUMMARIZE) ?? file.summarize ?? DEFAULT_CONFIG.summarize),
+    pluginsDir: overrides.noPlugins
+      ? ""
+      : (env.AI_ASSISTANT_PLUGINS_DIR ?? file.pluginsDir ?? defaultPluginsDir(env)),
     allowOutside:
       overrides.allowOutside ??
       bool(env.AI_ASSISTANT_ALLOW_OUTSIDE) ??

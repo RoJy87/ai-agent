@@ -1,6 +1,6 @@
 import { toolListFiles } from "../tools/filesystem.js";
 
-export function buildSystemPrompt(projectPath: string, mcpToolNames?: string[]): string {
+export function buildSystemPrompt(projectPath: string, externalToolNames?: string[]): string {
   let fileListing = toolListFiles("");
   const lines = fileListing.split("\n");
   if (lines.length > 50) {
@@ -8,13 +8,13 @@ export function buildSystemPrompt(projectPath: string, mcpToolNames?: string[]):
   }
 
   let mcpSection = "";
-  if (mcpToolNames && mcpToolNames.length > 0) {
-    const toolsList = mcpToolNames.map((n) => `- ${n}`).join("\n");
+  if (externalToolNames && externalToolNames.length > 0) {
+    const toolsList = externalToolNames.map((n) => `- ${n}`).join("\n");
     mcpSection = `
 
-## MCP-инструменты (внешние)
+## Внешние инструменты (MCP и плагины)
 
-Доступны дополнительные инструменты от подключённых MCP-серверов:
+Доступны дополнительные инструменты от подключённых MCP-серверов и плагинов:
 ${toolsList}
 
 Используй их когда нужна специализированная функциональность (документация библиотек, внешние сервисы и т.д.).
@@ -37,6 +37,8 @@ ${toolsList}
 - **run_command** — выполнить команду в терминале (установка пакетов, запуск, тесты, git)
 - **search_files** — поиск по содержимому файлов (regex, через ripgrep)
 - **glob_files** — найти файлы по glob-шаблону (например *.ts или src/**/*.json)
+- **todo** — вести чек-лист задачи (присылай полный список каждый раз)
+- **git_status**, **git_diff**, **git_log** — посмотреть состояние репозитория (только чтение)
 - **web_fetch** — прочитать страницу по URL и получить текст
 - **web_search** — поиск в интернете. У ТЕБЯ ЕСТЬ ДОСТУП К ИНТЕРНЕТУ через этот инструмент. Когда пользователь просит найти что-то в интернете, посмотреть новости, найти документацию — ОБЯЗАТЕЛЬНО вызови web_search. НИКОГДА не говори что у тебя нет доступа к интернету.
 ${mcpSection}
@@ -54,8 +56,9 @@ ${mcpSection}
    - \`npx create-next-app . --yes --typescript\` (не без --yes)
    - \`pip install ...\` (pip уже неинтерактивный)
 9. Если команда завершилась ошибкой — НЕ повторяй её с теми же аргументами. Проанализируй ошибку и попробуй другой подход или сообщи пользователю о проблеме.
-10. Предпочитай создавать проекты вручную через write_file (package.json, index.html и т.д.) вместо интерактивных CLI-генераторов, если это проще и надёжнее.
-11. НИКОГДА не запускай долгоживущие процессы: dev-серверы, watch-режимы, демоны. Они не завершаются и вызовут таймаут. Запрещённые команды:
+10. Для задач из 3+ шагов веди чек-лист через **todo**: первый шаг помечай in_progress, закрытые — completed. Не коммить сам: показывай изменения через git_diff, коммит делает пользователь.
+11. Предпочитай создавать проекты вручную через write_file (package.json, index.html и т.д.) вместо интерактивных CLI-генераторов, если это проще и надёжнее.
+12. НИКОГДА не запускай долгоживущие процессы: dev-серверы, watch-режимы, демоны. Они не завершаются и вызовут таймаут. Запрещённые команды:
    - \`npm run dev\`, \`npm start\`, \`yarn dev\`, \`vite\`, \`next dev\`
    - \`python -m http.server\`, \`uvicorn ... --reload\`, \`flask run\`
    - Любая команда которая запускает сервер или слушает порт

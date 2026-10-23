@@ -75,7 +75,8 @@ export class ConversationHistory {
     this.messages = [system];
   }
 
-  private estimateTokens(): number {
+  /** Оценка размера истории в токенах (грубо: символы / 3.5). */
+  estimateTokens(): number {
     let total = 0;
     for (const msg of this.messages) {
       if (typeof msg.content === "string") total += msg.content.length;
@@ -88,6 +89,42 @@ export class ConversationHistory {
       }
     }
     return Math.floor(total / 3.5);
+  }
+
+  /** Не влезаем в бюджет профиля? */
+  isOverBudget(): boolean {
+    return this.estimateTokens() > this.profile.max_history_tokens;
+  }
+
+  /**
+   * Забирает самый старый обмен (user + ответы/тулы до следующего user) из истории.
+   * Возвращает его сообщения — их можно отдать на суммаризацию. null, если забирать нечего.
+   */
+  takeOldestExchange(): ChatCompletionMessageParam[] | null {
+    let start = -1;
+    for (let i = 1; i < this.messages.length; i++) {
+      if (this.messages[i].role === "user") {
+        start = i;
+        break;
+      }
+    }
+    if (start === -1) return null;
+
+    let end = start + 1;
+    while (end < this.messages.length && this.messages[end].role !== "user") end++;
+
+    const removed = this.messages.splice(start, end - start);
+    return removed.length > 0 ? removed : null;
+  }
+
+  /** Кладёт сжатое резюме сразу после системного промпта. */
+  insertSummary(text: string): void {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    this.messages.splice(1, 0, {
+      role: "user",
+      content: `Краткое содержание предыдущей части диалога:\n${trimmed}`,
+    });
   }
 
   private compactIfNeeded(): void {

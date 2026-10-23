@@ -9,6 +9,8 @@ import {
   toolApplyPatch,
 } from "./filesystem.js";
 import { toolRunCommand } from "./terminal.js";
+import { toolGitDiff, toolGitLog, toolGitStatus } from "./git.js";
+import { toolTodo } from "../core/todo.js";
 import { toolGlobFiles, toolSearchFiles } from "./search.js";
 import { toolWebFetch, toolWebSearch } from "./web.js";
 
@@ -205,6 +207,74 @@ export const TOOL_SCHEMAS: ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "todo",
+      description:
+        "Plan the work as a checklist. Send the FULL list every call (it replaces the previous one). Statuses: pending, in_progress, completed, cancelled.",
+      parameters: {
+        type: "object",
+        properties: {
+          items: {
+            type: "array",
+            description: "Full checklist, in order",
+            items: {
+              type: "object",
+              properties: {
+                text: { type: "string", description: "Short step description" },
+                status: {
+                  type: "string",
+                  enum: ["pending", "in_progress", "completed", "cancelled"],
+                },
+              },
+              required: ["text"],
+            },
+          },
+        },
+        required: ["items"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "git_status",
+      description: "Show git status of the project (read-only).",
+      parameters: { type: "object", properties: {}, required: [] },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "git_diff",
+      description:
+        "Show uncommitted changes as a diff (read-only). Use stat=true for a summary, staged=true for the index.",
+      parameters: {
+        type: "object",
+        properties: {
+          staged: { type: "boolean", description: "Show staged (index) changes" },
+          path: { type: "string", description: "Limit to one path" },
+          stat: { type: "boolean", description: "Only the summary (+/- per file)" },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "git_log",
+      description: "Show recent commits (read-only).",
+      parameters: {
+        type: "object",
+        properties: {
+          limit: { type: "integer", description: "How many commits (default 10, max 50)" },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "web_search",
       description:
         "Search the internet using DuckDuckGo. Returns top 5 results with title, snippet and URL.",
@@ -236,17 +306,23 @@ TOOL_REGISTRY.set("list_files", (a) => toolListFiles(a.path));
 TOOL_REGISTRY.set("run_command", (a) => toolRunCommand(a.command, a.timeout));
 TOOL_REGISTRY.set("search_files", (a) => toolSearchFiles(a.pattern, a.glob));
 TOOL_REGISTRY.set("web_search", (a) => toolWebSearch(a.query));
+TOOL_REGISTRY.set("todo", (a) => toolTodo(a.items));
+TOOL_REGISTRY.set("git_status", () => toolGitStatus());
+TOOL_REGISTRY.set("git_diff", (a) => toolGitDiff({ staged: a.staged, path: a.path, stat: a.stat }));
+TOOL_REGISTRY.set("git_log", (a) => toolGitLog(a.limit));
 
 // ── Динамическое расширение (MCP) ──────────────────────────────────────────
 
-export function registerMcpTools(
+export function registerTools(
   schemas: ChatCompletionTool[],
   handler: (toolName: string, args: Record<string, any>) => Promise<string>,
 ): void {
   for (const schema of schemas) {
     const name = schema.function?.name;
-    if (!name) continue;
+    if (!name || TOOL_REGISTRY.has(name)) continue; // не перетираем встроенные
     TOOL_SCHEMAS.push(schema);
     TOOL_REGISTRY.set(name, (args) => handler(name, args));
   }
 }
+
+export const registerMcpTools = registerTools;

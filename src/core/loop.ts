@@ -8,6 +8,7 @@ import { getConfig } from "./config.js";
 import { UI } from "../ui/console.js";
 import type {
   ChatCompletionCreateParamsStreaming,
+  ChatCompletionMessageParam,
   ChatCompletionTool,
 } from "openai/resources/chat/completions.js";
 
@@ -77,6 +78,74 @@ async function withRetry<T>(ui: UI, fn: () => Promise<T>): Promise<T> {
       await sleep(delay);
       checkInterrupted();
     }
+  }
+}
+
+// ── Сжатие истории (--summarize) ───────────────────────────────────────────
+
+const SUMMARY_PROMPT =
+  "Сожми приведённый фрагмент диалога агента-программиста в короткое резюме на русском: " +
+  "что просил пользователь, какие решения приняты, какие файлы менялись и что осталось. " +
+  "Только факты, списком, без вступлений.";
+
+function messagesToText(messages: ChatCompletionMessageParam[]): string {
+  const parts: string[] = [];
+  for (const msg of messages) {
+    const role = msg.role;
+    const content =
+      typeof (msg as { content?: unknown }).content === "string"
+        ? (msg as { content: string }).content
+        : "";
+    const toolCalls = (msg as { tool_calls?: { function?: { name?: string } }[] }).tool_calls;
+    const calls = toolCalls
+      ?.map((tc) => tc.function?.name)
+      .filter(Boolean)
+      .join(", ");
+    if (content) parts.push(`${role}: ${content}`);
+    else if (calls) parts.push(`${role}: вызваны инструменты ${calls}`);
+  }
+  return parts.join("\n").slice(0, 12000);
+}
+
+/**
+ * Пока история выходит за бюджет профиля — вынимаем старейший обмен и просим модель
+ * сжать его в резюме. Резюме встаёт в начало истории, факты не теряются.
+ */
+async function summarizeOverflow(history: ConversationHistory, ui: UI): Promise<void> {
+  if (!history.isOverBudget()) return;
+
+  const dropped: ChatCompletionMessageParam[] = [];
+  while (history.isOverBudget()) {
+    const exchange = history.takeOldestExchange();
+    if (!exchange) break;
+    dropped.push(...exchange);
+  }
+  if (dropped.length === 0) return;
+
+  const profile = getProfile();
+  try {
+    const response = await getClient().chat.completions.create(
+      {
+        model: profile.model,
+        messages: [
+          { role: "system", content: SUMMARY_PROMPT },
+          { role: "user", content: messagesToText(dropped) },
+        ],
+        temperature: 0,
+        max_tokens: 500,
+        stream: false,
+      },
+      { signal: _abortController?.signal },
+    );
+
+    const summary = response.choices[0]?.message?.content ?? "";
+    if (summary.trim()) {
+      history.insertSummary(summary);
+      ui.showInfo(`История сжата: ${dropped.length} сообщений → резюме`);
+    }
+  } catch (e) {
+    // Сжатие — оптимизация: не смогли, значит просто потеряем старые обмены как раньше
+    ui.showWarning(`Не удалось сжать историю: ${(e as Error).message}`);
   }
 }
 
@@ -203,6 +272,7 @@ async function runStreamingTurn(
   while (rounds < maxToolRounds) {
     rounds++;
     checkInterrupted();
+    if (getConfig().summarize) await summarizeOverflow(history, ui);
 
     const body = {
       model: profile.model,
@@ -276,6 +346,7 @@ async function runNonStreamingTurn(
   while (rounds < maxToolRounds) {
     rounds++;
     checkInterrupted();
+    if (getConfig().summarize) await summarizeOverflow(history, ui);
 
     const response = await withRetry(ui, () =>
       client.chat.completions.create(

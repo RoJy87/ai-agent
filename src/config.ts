@@ -78,6 +78,10 @@ export interface AppConfig {
   approvals: boolean;
   /** Показать план инструментов, ничего не выполняя. */
   dryRun: boolean;
+  /** Сжимать старую часть истории моделью вместо тихой обрезки. */
+  summarize: boolean;
+  /** Каталог плагинов; пустая строка — плагины выключены. */
+  pluginsDir: string;
   /** Разрешить файловым инструментам выходить за пределы проекта. */
   allowOutside: boolean;
   profiles: Record<string, ModelProfile>;
@@ -93,6 +97,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   stream: true,
   approvals: true,
   dryRun: false,
+  summarize: false,
+  pluginsDir: "",
   allowOutside: false,
   profiles: DEFAULT_PROFILES,
   mcpServers: DEFAULT_MCP_SERVERS,

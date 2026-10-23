@@ -28,6 +28,8 @@ import {
   saveSession,
   type SessionFile,
 } from "./core/session.js";
+import { loadPlugins, pluginRegistry } from "./core/plugins.js";
+import { getTodoList } from "./core/todo.js";
 import { buildSystemPrompt } from "./prompts/system.js";
 import {
   setAllowOutside,
@@ -35,7 +37,7 @@ import {
   undoLastFileEdit,
 } from "./tools/filesystem.js";
 import { setWorkingDir as termSetWorkingDir } from "./tools/terminal.js";
-import { registerMcpTools } from "./tools/definitions.js";
+import { registerTools } from "./tools/definitions.js";
 import { UI } from "./ui/console.js";
 
 const program = new Command();
@@ -50,9 +52,11 @@ program
   .option("-c, --config <path>", "Путь к файлу конфига")
   .option("--max-rounds <n>", "Лимит раундов tool calls", (v) => Number.parseInt(v, 10))
   .option("--no-mcp", "Не поднимать MCP-серверы")
+  .option("--no-plugins", "Не загружать внешние плагины")
   .option("--yolo", "Не спрашивать подтверждений перед командами и правками")
   .option("--dry-run", "Показать план инструментов, ничего не выполняя")
   .option("--allow-outside", "Разрешить файловые операции вне директории проекта")
+  .option("--summarize", "Сжимать старую часть истории моделью вместо обрезки")
   .action(async (opts) => {
     // ── Конфиг: дефолты < файл < env < флаги ──────────────────────────
     let config;
@@ -64,9 +68,11 @@ program
         configPath: opts.config,
         maxToolRounds: opts.maxRounds,
         noMcp: opts.mcp === false,
+        noPlugins: opts.plugins === false,
         yolo: opts.yolo === true,
         dryRun: opts.dryRun === true,
         allowOutside: opts.allowOutside === true,
+        summarize: opts.summarize === true,
       });
     } catch (e) {
       console.error(`Ошибка конфига: ${(e as Error).message}`);
@@ -114,15 +120,42 @@ program
 
       const mcpSchemas = await mcpManager.getToolSchemas();
       if (mcpSchemas.length > 0) {
-        registerMcpTools(mcpSchemas, (name, args) => mcpManager.callTool(name, args));
+        registerTools(mcpSchemas, (name, args) => mcpManager.callTool(name, args));
       }
 
       ui.showMcpStatus(mcpManager.connectedCount, config.mcpServers.length);
     }
 
+    const externalToolNames: string[] =
+      mcpManager.connectedCount > 0 ? mcpManager.getToolNames() : [];
+
+    // Плагины: код чужой, поэтому спрашиваем разрешение один раз на файл
+    if (config.pluginsDir) {
+      const loaded = await loadPlugins({
+        dir: config.pluginsDir,
+        approve: async (file, path) => {
+          ui.showInfo(`Плагин: ${file} → ${path}`);
+          return ui.confirm("plugin", `${file} (код будет исполняться в процессе агента)`);
+        },
+      });
+
+      if (loaded.plugins.length > 0) {
+        const registry = pluginRegistry(loaded.plugins);
+        registerTools(registry.schemas, registry.run);
+        externalToolNames.push(...registry.schemas.map((s) => s.function.name));
+        ui.showInfo(
+          `Плагины: ${loaded.plugins.map((p) => `${p.name} (${p.tools.length} тулов)`).join(", ")}`,
+        );
+      }
+      for (const skipped of loaded.skipped) ui.showInfo(`Плагин пропущен: ${skipped}`);
+      for (const error of loaded.errors) ui.showWarning(`Плагин не загружен — ${error}`);
+    }
+
     // Системный промпт и история
-    const mcpToolNames = mcpManager.connectedCount > 0 ? mcpManager.getToolNames() : undefined;
-    const systemPrompt = buildSystemPrompt(projectPath, mcpToolNames);
+    const systemPrompt = buildSystemPrompt(
+      projectPath,
+      externalToolNames.length > 0 ? externalToolNames : undefined,
+    );
     const history = new ConversationHistory(systemPrompt, activeProfile(getConfig()));
 
     // ── Сессия: автосейв и /resume ────────────────────────────────────
@@ -142,6 +175,7 @@ program
 
     const persist = () => {
       session.messages = history.getMessages();
+      session.todos = getTodoList().toJSON();
       session.meta.profile = getConfig().profile;
       session.meta.model = getProfile().model;
       try {
@@ -173,6 +207,10 @@ program
 
         case "/undo":
           ui.showInfo(undoLastFileEdit());
+          return true;
+
+        case "/todos":
+          ui.showTodos(getTodoList().render());
           return true;
 
         case "/sessions":
@@ -231,6 +269,7 @@ program
             session.meta = loaded.meta;
             session.messages = loaded.messages;
             history.replaceMessages(loaded.messages);
+            getTodoList().load(loaded.todos as never);
             if (loaded.meta.profile in getConfig().profiles)
               getConfig().profile = loaded.meta.profile;
             getConfig().model = loaded.meta.model;
@@ -285,6 +324,7 @@ program
 
         if (stripped === "/clear") {
           history.clear();
+          getTodoList().replace([]);
           ui.showCleared();
           persist();
           continue;

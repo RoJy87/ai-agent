@@ -23,6 +23,8 @@ export interface SessionMeta {
 export interface SessionFile {
   meta: SessionMeta;
   messages: ChatCompletionMessageParam[];
+  /** Чек-лист задачи — переживает `/resume`. */
+  todos?: unknown[];
 }
 
 /** `~/.local/share/ai-assistant/sessions` (или `$XDG_DATA_HOME/...`). */

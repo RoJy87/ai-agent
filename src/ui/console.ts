@@ -230,6 +230,7 @@ export class UI {
       ["/help", "эта справка"],
       ["/model [имя]", "показать или сменить модель"],
       ["/profile [имя]", "показать или сменить профиль (light/medium/heavy)"],
+      ["/todos", "чек-лист текущей задачи"],
       ["/sessions", "последние сохранённые сессии"],
       ["/resume [id]", "продолжить сессию (без id — последнюю)"],
       ["/undo", "откатить последнюю правку файла"],
@@ -244,6 +245,11 @@ export class UI {
     }
     console.log(chalk.dim("  Многострочный ввод: строка, оканчивающаяся на \\"));
     console.log(chalk.dim("  Ctrl+C — прервать ход модели, дважды вне хода — выход"));
+  }
+
+  showTodos(text: string): void {
+    console.log();
+    for (const line of text.split("\n")) console.log(`  ${line}`);
   }
 
   showSessions(sessions: { id: string; updatedAt: number; turns: number }[]): void {

@@ -146,3 +146,58 @@ describe("ConversationHistory: компакция", () => {
     expect(h.getMessages()).toHaveLength(3);
   });
 });
+
+describe("ConversationHistory: суммаризация (--summarize)", () => {
+  const longText = "y".repeat(120);
+
+  it("isOverBudget отражает бюджет профиля", () => {
+    const h = new ConversationHistory(system, profile);
+    expect(h.isOverBudget()).toBe(false);
+
+    for (let i = 0; i < 4; i++) {
+      h.addUserMessage(`${i}${longText}`);
+      h.addAssistantMessage(`${i}${longText}`, null);
+    }
+    expect(h.isOverBudget()).toBe(true);
+  });
+
+  it("takeOldestExchange отдаёт самый старый обмен и убирает его из истории", () => {
+    const h = new ConversationHistory(system, profile);
+    h.addUserMessage("первый вопрос");
+    h.addAssistantMessage("первый ответ", null);
+    h.addUserMessage("второй вопрос");
+    h.addAssistantMessage("второй ответ", null);
+
+    const before = h.messages.length;
+    const exchange = h.takeOldestExchange();
+
+    expect(exchange?.map((m) => m.content)).toEqual(["первый вопрос", "первый ответ"]);
+    expect(h.messages.length).toBe(before - 2);
+    expect(h.messages[1]).toMatchObject({ role: "user", content: "второй вопрос" });
+  });
+
+  it("takeOldestExchange возвращает null, когда забирать нечего", () => {
+    const h = new ConversationHistory(system, profile);
+    h.addAssistantMessage("ответ без вопроса", null);
+
+    expect(h.takeOldestExchange()).toBeNull();
+  });
+
+  it("резюме встаёт сразу после системного промпта", () => {
+    const h = new ConversationHistory(system, profile);
+    h.addUserMessage("вопрос");
+    h.addAssistantMessage("ответ", null);
+    h.insertSummary("• обсуждали X\n• сделали Y");
+
+    expect(h.messages[0].role).toBe("system");
+    expect(h.messages[1]).toMatchObject({ role: "user" });
+    expect(String((h.messages[1] as { content: string }).content)).toContain("обсуждали X");
+    expect(h.messages[2]).toMatchObject({ role: "user", content: "вопрос" });
+  });
+
+  it("пустое резюме не добавляется", () => {
+    const h = new ConversationHistory(system, profile);
+    h.insertSummary("   ");
+    expect(h.messages).toHaveLength(1);
+  });
+});

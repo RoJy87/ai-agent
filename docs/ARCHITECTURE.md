@@ -41,6 +41,9 @@ stdin (readline, ui/console.ts)
 | `src/core/history.ts` | история сообщений, обрезка старых обменов, сжатие `write_file` | контекст, компакция |
 | `src/core/mcp.ts` | запуск MCP-серверов по stdio, список тулов, вызов | MCP-поведение |
 | `src/core/session.ts` | сохранение/загрузка сессий (`~/.local/share/ai-assistant/sessions`) | формат сессии, `/resume` |
+| `src/core/todo.ts` | чек-лист задачи: тул `todo`, `/todos`, хранение в сессии | планировщик |
+| `src/core/plugins.ts` | загрузка внешних `.mjs`, подтверждение по sha256, регистрация тулов | контракт плагинов |
+| `src/tools/git.ts` | `git_status`, `git_diff`, `git_log` — только чтение | git-интеграция |
 | `src/tools/definitions.ts` | JSON-схемы тулов + реестр имя→функция | новый инструмент |
 | `src/tools/*.ts` | реализации инструментов | поведение инструмента |
 | `src/tools/diff.ts` | компактная разница «до/после» для правок файлов | формат diff-вывода |
@@ -87,6 +90,7 @@ stdin (readline, ui/console.ts)
 | `--dry-run` | там же | возвращается `[dry-run] <инструмент>: … — не выполнено` |
 | Песочница путей | `tools/filesystem.ts` (`resolvePath`) | `null` → «Ошибка: путь вне проекта» |
 | Блоклист команд | `tools/terminal.ts` (`findDestructiveCommand`, `findLongRunningCommand`) | строка `[ЗАБЛОКИРОВАНО] …` вместо выполнения |
+| Плагины | `core/plugins.ts` + `ui.confirm` при старте | загрузка только после `y`; `a` запоминает sha256 файла в `plugins-approved.json` |
 
 Проверки живут в цикле и инструментах, а не в UI: инструменты остаются чистыми функциями,
 их можно тестировать без интерактива.
