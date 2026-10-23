@@ -117,3 +117,22 @@ describe("StreamAccumulator: фолбэк для слабых моделей", (
     expect(acc.tryParseTextAsToolCalls()).toBeNull();
   });
 });
+
+describe("StreamAccumulator: usage", () => {
+  it("забирает usage из финального чанка с пустым choices", () => {
+    const acc = new StreamAccumulator();
+    acc.processChunk(chunk({ content: "готово" }));
+    acc.processChunk({
+      choices: [],
+      usage: { prompt_tokens: 120, completion_tokens: 34, total_tokens: 154 },
+    } as unknown as ChatCompletionChunk);
+
+    expect(acc.usage).toEqual({ prompt: 120, completion: 34 });
+  });
+
+  it("без usage остаётся null", () => {
+    const acc = new StreamAccumulator();
+    acc.processChunk(chunk({ content: "x" }));
+    expect(acc.usage).toBeNull();
+  });
+});

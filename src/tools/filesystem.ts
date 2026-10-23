@@ -1,6 +1,7 @@
-import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from "fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } from "fs";
 import { resolve, relative, join } from "path";
 import { readdirSync } from "fs";
+import { diffStat, diffSummary } from "./diff.js";
 
 let _workingDir = "";
 
@@ -58,6 +59,15 @@ function resolvePath(p: string): string {
   return join(_workingDir, p);
 }
 
+/** Содержимое файла или null, если файла нет. */
+function readIfFile(path: string): string | null {
+  try {
+    return statSync(path).isFile() ? readFileSync(path, "utf-8") : null;
+  } catch {
+    return null;
+  }
+}
+
 function shouldSkip(filePath: string): boolean {
   const parts = filePath.split("/");
   for (const part of parts) {
@@ -91,6 +101,44 @@ function walkDir(dir: string, base: string): string[] {
   return results;
 }
 
+// ── Откат правок (/undo) ──────────────────────────────────────────────────
+
+interface UndoEntry {
+  /** Абсолютный путь. */
+  path: string;
+  /** Содержимое до правки; null = файла не было. */
+  prev: string | null;
+}
+
+const UNDO_LIMIT = 20;
+const _undoStack: UndoEntry[] = [];
+
+function rememberForUndo(path: string, prev: string | null): void {
+  _undoStack.push({ path, prev });
+  if (_undoStack.length > UNDO_LIMIT) _undoStack.shift();
+}
+
+/** Откатывает последнюю правку файла (создание = удаление файла). */
+export function undoLastFileEdit(): string {
+  const entry = _undoStack.pop();
+  if (!entry) return "Откатывать нечего: в этой сессии файлы не менялись";
+
+  try {
+    if (entry.prev === null) {
+      rmSync(entry.path, { force: true });
+      return `Откат: удалён созданный файл ${entry.path}`;
+    }
+    writeFileSync(entry.path, entry.prev, "utf-8");
+    return `Откат: восстановлено прежнее содержимое ${entry.path}`;
+  } catch (e: any) {
+    return `Ошибка отката ${entry.path}: ${e.message}`;
+  }
+}
+
+export function undoDepth(): number {
+  return _undoStack.length;
+}
+
 // ── Tool implementations ───────────────────────────────────────────────────
 
 export function toolReadFile(path: string): string {
@@ -110,6 +158,7 @@ export function toolReadFile(path: string): string {
 
 export function toolWriteFile(path: string, content: string): string {
   const resolved = resolvePath(path);
+  const prev = readIfFile(resolved);
   try {
     const dir = resolve(resolved, "..");
     mkdirSync(dir, { recursive: true });
@@ -117,7 +166,11 @@ export function toolWriteFile(path: string, content: string): string {
   } catch (e: any) {
     return `Ошибка записи ${path}: ${e.message}`;
   }
-  return `Файл записан: ${path} (${content.length} символов)`;
+  rememberForUndo(resolved, prev);
+
+  const diff = diffSummary(prev, content);
+  const head = `Файл записан: ${path} (${content.length} символов, ${diffStat(prev, content)})`;
+  return diff ? `${head}\n${diff}` : head;
 }
 
 export function toolEditFile(path: string, oldText: string, newText: string): string {
@@ -136,7 +189,11 @@ export function toolEditFile(path: string, oldText: string, newText: string): st
   } catch (e: any) {
     return `Ошибка записи ${path}: ${e.message}`;
   }
-  return `Файл отредактирован: ${path}`;
+  rememberForUndo(resolved, content);
+  const diff = diffSummary(content, newContent);
+  return diff
+    ? `Файл отредактирован: ${path}\n${diff}`
+    : `Файл отредактирован: ${path} (без изменений)`;
 }
 
 export function toolReplaceLines(
@@ -168,8 +225,12 @@ export function toolReplaceLines(
   } catch (e: any) {
     return `Ошибка записи ${path}: ${e.message}`;
   }
+  rememberForUndo(resolved, fileContent);
   const replaced = end - start + 1;
-  return `Заменено строк ${start}-${end} (${replaced} → ${newLines.length}) в ${path}`;
+  const diff = diffSummary(fileContent, result.join("\n"));
+  return diff
+    ? `Заменено строк ${start}-${end} (${replaced} → ${newLines.length}) в ${path}\n${diff}`
+    : `Заменено строк ${start}-${end} (${replaced} → ${newLines.length}) в ${path}`;
 }
 
 export function toolInsertLines(path: string, afterLine: number, content: string): string {
@@ -194,7 +255,11 @@ export function toolInsertLines(path: string, afterLine: number, content: string
   } catch (e: any) {
     return `Ошибка записи ${path}: ${e.message}`;
   }
-  return `Вставлено ${newLines.length} строк после строки ${afterLine} в ${path}`;
+  rememberForUndo(resolved, fileContent);
+  const diff = diffSummary(fileContent, result.join("\n"));
+  return diff
+    ? `Вставлено ${newLines.length} строк после строки ${afterLine} в ${path}\n${diff}`
+    : `Вставлено ${newLines.length} строк после строки ${afterLine} в ${path}`;
 }
 
 export function toolListFiles(path?: string): string {

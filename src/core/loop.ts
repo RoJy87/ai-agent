@@ -1,12 +1,15 @@
 import { getClient, getProfile } from "./client.js";
-import { StreamAccumulator, type ToolCall } from "./streaming.js";
+import { StreamAccumulator, type TokenUsage, type ToolCall } from "./streaming.js";
 import { ConversationHistory } from "./history.js";
 import { MCPManager } from "./mcp.js";
 import { parseArguments } from "./args.js";
 import { TOOL_SCHEMAS, TOOL_REGISTRY } from "../tools/definitions.js";
 import { getConfig } from "./config.js";
 import { UI } from "../ui/console.js";
-import type { ChatCompletionTool } from "openai/resources/chat/completions.js";
+import type {
+  ChatCompletionCreateParamsStreaming,
+  ChatCompletionTool,
+} from "openai/resources/chat/completions.js";
 
 // ── Abort mechanism for Ctrl+C ─────────────────────────────────────────────
 
@@ -30,6 +33,17 @@ function checkInterrupted(): void {
     throw new InterruptedError();
   }
 }
+
+/** Некоторые прокси/бэкенды не знают stream_options — запоминаем и больше не просим. */
+let _streamUsageSupported = true;
+
+const emptyUsage = (): TokenUsage => ({ prompt: 0, completion: 0 });
+
+const addUsage = (total: TokenUsage, part: TokenUsage | null): void => {
+  if (!part) return;
+  total.prompt += part.prompt;
+  total.completion += part.completion;
+};
 
 async function executeTool(
   name: string,
@@ -71,32 +85,53 @@ async function executeTool(
   return result;
 }
 
+async function requestStream(body: Record<string, unknown>, options: { signal?: AbortSignal }) {
+  const client = getClient();
+  const params = { ...body, stream: true } as unknown as ChatCompletionCreateParamsStreaming;
+
+  if (_streamUsageSupported) {
+    try {
+      return await client.chat.completions.create(
+        { ...params, stream_options: { include_usage: true } },
+        options,
+      );
+    } catch (e: any) {
+      // бэкенд может не знать stream_options: живём без точных токенов, но не падаем
+      if (options.signal?.aborted || !/stream_options|include_usage/i.test(String(e?.message))) {
+        throw e;
+      }
+      _streamUsageSupported = false;
+    }
+  }
+
+  return await client.chat.completions.create(params, options);
+}
+
 async function runStreamingTurn(
   history: ConversationHistory,
   ui: UI,
   allSchemas: ChatCompletionTool[],
   mcpManager?: MCPManager,
-): Promise<void> {
-  const client = getClient();
+): Promise<TokenUsage> {
   const profile = getProfile();
   const { maxToolRounds } = getConfig();
+  const usage = emptyUsage();
   let rounds = 0;
 
   while (rounds < maxToolRounds) {
     rounds++;
     checkInterrupted();
 
-    const stream = await client.chat.completions.create(
-      {
-        model: profile.model,
-        messages: history.getMessages(),
-        tools: allSchemas.length > 0 ? allSchemas : undefined,
-        temperature: profile.temperature,
-        max_tokens: profile.max_tokens,
-        stream: true,
-      },
-      { signal: _abortController?.signal },
-    );
+    const body = {
+      model: profile.model,
+      messages: history.getMessages(),
+      tools: allSchemas.length > 0 ? allSchemas : undefined,
+      temperature: profile.temperature,
+      max_tokens: profile.max_tokens,
+    };
+    const options = { signal: _abortController?.signal };
+
+    const stream = await requestStream(body, options);
 
     const accumulator = new StreamAccumulator();
     ui.startAssistantResponse();
@@ -112,6 +147,7 @@ async function runStreamingTurn(
     checkInterrupted();
 
     accumulator.finalize();
+    addUsage(usage, accumulator.usage);
     ui.endAssistantResponse();
 
     // Fallback для слабых моделей
@@ -139,6 +175,8 @@ async function runStreamingTurn(
   if (rounds >= maxToolRounds) {
     ui.showToolRoundsLimit();
   }
+
+  return usage;
 }
 
 async function runNonStreamingTurn(
@@ -146,10 +184,11 @@ async function runNonStreamingTurn(
   ui: UI,
   allSchemas: ChatCompletionTool[],
   mcpManager?: MCPManager,
-): Promise<void> {
+): Promise<TokenUsage> {
   const client = getClient();
   const profile = getProfile();
   const { maxToolRounds } = getConfig();
+  const usage = emptyUsage();
   let rounds = 0;
 
   while (rounds < maxToolRounds) {
@@ -167,6 +206,13 @@ async function runNonStreamingTurn(
       },
       { signal: _abortController?.signal },
     );
+
+    if (response.usage) {
+      addUsage(usage, {
+        prompt: response.usage.prompt_tokens ?? 0,
+        completion: response.usage.completion_tokens ?? 0,
+      });
+    }
 
     const message = response.choices[0].message;
     const text = message.content || "";
@@ -198,23 +244,26 @@ async function runNonStreamingTurn(
   if (rounds >= maxToolRounds) {
     ui.showToolRoundsLimit();
   }
+
+  return usage;
 }
 
 export async function runAgentTurn(
   history: ConversationHistory,
   ui: UI,
   mcpManager?: MCPManager,
-): Promise<void> {
+): Promise<TokenUsage> {
   _abortController = new AbortController();
 
   try {
     const allSchemas = [...TOOL_SCHEMAS];
 
-    if (getConfig().stream) {
-      await runStreamingTurn(history, ui, allSchemas, mcpManager);
-    } else {
-      await runNonStreamingTurn(history, ui, allSchemas, mcpManager);
-    }
+    const usage = getConfig().stream
+      ? await runStreamingTurn(history, ui, allSchemas, mcpManager)
+      : await runNonStreamingTurn(history, ui, allSchemas, mcpManager);
+
+    ui.showUsage(usage);
+    return usage;
   } catch (e) {
     if (e instanceof InterruptedError) {
       throw e; // Propagate to main REPL

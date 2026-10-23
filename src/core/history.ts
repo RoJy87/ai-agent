@@ -55,6 +55,16 @@ export class ConversationHistory {
     });
   }
 
+  /** Заменяет историю целиком — для `/resume`. Профиль остаётся текущим. */
+  replaceMessages(messages: ChatCompletionMessageParam[]): void {
+    if (messages.length > 0) this.messages = [...messages];
+  }
+
+  /** Смена профиля на ходу (`/profile`) — меняет лимиты усечения и обрезки. */
+  setProfile(profile: ModelProfile): void {
+    this.profile = profile;
+  }
+
   getMessages(): ChatCompletionMessageParam[] {
     this.compactIfNeeded();
     return this.messages;

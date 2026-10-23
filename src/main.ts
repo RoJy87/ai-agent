@@ -20,8 +20,16 @@ import { resolveConfig, activeProfile, setConfig, getConfig } from "./core/confi
 import { ConversationHistory } from "./core/history.js";
 import { runAgentTurn, interruptCurrentTurn } from "./core/loop.js";
 import { MCPManager } from "./core/mcp.js";
+import {
+  latestSession,
+  listSessions,
+  loadSession,
+  newSessionId,
+  saveSession,
+  type SessionFile,
+} from "./core/session.js";
 import { buildSystemPrompt } from "./prompts/system.js";
-import { setWorkingDir as fsSetWorkingDir } from "./tools/filesystem.js";
+import { setWorkingDir as fsSetWorkingDir, undoLastFileEdit } from "./tools/filesystem.js";
 import { setWorkingDir as termSetWorkingDir } from "./tools/terminal.js";
 import { registerMcpTools } from "./tools/definitions.js";
 import { UI } from "./ui/console.js";
@@ -104,9 +112,134 @@ program
     const systemPrompt = buildSystemPrompt(projectPath, mcpToolNames);
     const history = new ConversationHistory(systemPrompt, activeProfile(getConfig()));
 
+    // ── Сессия: автосейв и /resume ────────────────────────────────────
+    const session: SessionFile = {
+      meta: {
+        id: newSessionId(),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        projectPath,
+        profile: config.profile,
+        model: getProfile().model,
+        turns: 0,
+        usage: { prompt: 0, completion: 0 },
+      },
+      messages: [],
+    };
+
+    const persist = () => {
+      session.messages = history.getMessages();
+      session.meta.profile = getConfig().profile;
+      session.meta.model = getProfile().model;
+      try {
+        saveSession(session);
+      } catch (e) {
+        ui.showWarning(`Не удалось сохранить сессию: ${(e as Error).message}`);
+      }
+    };
+
+    const previous = latestSession();
+    if (previous) ui.showInfo(`Продолжить прошлую: /resume   (${previous.id})`);
+
+    // ── Команды REPL ──────────────────────────────────────────────────
+
+    /** Возвращает true, если ввод был командой и ход модели запускать не нужно. */
+    const handleCommand = async (input: string): Promise<boolean> => {
+      const [cmd, ...rest] = input.split(/\s+/);
+      const arg = rest.join(" ").trim();
+
+      switch (cmd) {
+        case "/help":
+          ui.showHelp();
+          return true;
+
+        case "/usage":
+        case "/cost":
+          ui.showUsage(session.meta.usage);
+          return true;
+
+        case "/undo":
+          ui.showInfo(undoLastFileEdit());
+          return true;
+
+        case "/sessions":
+          ui.showSessions(listSessions());
+          return true;
+
+        case "/model": {
+          const current = getProfile().model;
+          if (!arg) {
+            ui.showInfo(`Текущая модель: ${current}`);
+            const models = await probeModels();
+            if (models.length > 0) ui.showInfo(`Доступны: ${models.join(", ")}`);
+            return true;
+          }
+          getConfig().model = arg;
+          session.meta.model = arg;
+          ui.showInfo(`Модель: ${arg}`);
+          persist();
+          return true;
+        }
+
+        case "/profile": {
+          const { profiles } = getConfig();
+          if (!arg) {
+            ui.showInfo(
+              `Текущий профиль: ${getConfig().profile} (модель ${getProfile().model})` +
+                `; доступны: ${Object.keys(profiles).join(", ")}`,
+            );
+            return true;
+          }
+          if (!(arg in profiles)) {
+            ui.showWarning(`Нет профиля '${arg}'. Доступны: ${Object.keys(profiles).join(", ")}`);
+            return true;
+          }
+          getConfig().profile = arg;
+          getConfig().model = undefined;
+          history.setProfile(activeProfile(getConfig()));
+          ui.showInfo(`Профиль: ${arg}, модель: ${getProfile().model}`);
+          persist();
+          return true;
+        }
+
+        case "/resume": {
+          const metas = listSessions(50);
+          if (metas.length === 0) {
+            ui.showInfo("Сохранённых сессий нет");
+            return true;
+          }
+          const target = arg ? metas.find((m) => m.id === arg || m.id.startsWith(arg)) : metas[0];
+          if (!target) {
+            ui.showWarning(`Сессия '${arg}' не найдена. /sessions — список`);
+            return true;
+          }
+          try {
+            const loaded = loadSession(target.id);
+            session.meta = loaded.meta;
+            session.messages = loaded.messages;
+            history.replaceMessages(loaded.messages);
+            if (loaded.meta.profile in getConfig().profiles)
+              getConfig().profile = loaded.meta.profile;
+            getConfig().model = loaded.meta.model;
+            history.setProfile(activeProfile(getConfig()));
+            ui.showInfo(
+              `Продолжаю ${target.id}: сообщений ${loaded.messages.length}, ходов ${target.turns}`,
+            );
+          } catch (e) {
+            ui.showWarning((e as Error).message);
+          }
+          return true;
+        }
+
+        default:
+          return false;
+      }
+    };
+
     // ── REPL ────────────────────────────────────────────────────────
 
     const shutdown = async () => {
+      persist();
       ui.close();
       await mcpManager.shutdown();
     };
@@ -140,14 +273,21 @@ program
         if (stripped === "/clear") {
           history.clear();
           ui.showCleared();
+          persist();
           continue;
         }
 
+        if (stripped.startsWith("/") && (await handleCommand(stripped))) continue;
+
         history.addUserMessage(stripped);
+        session.meta.turns++;
 
         try {
           ui.setAgentRunning(true);
-          await runAgentTurn(history, ui, mcpManager);
+          const usage = await runAgentTurn(history, ui, mcpManager);
+          session.meta.usage.prompt += usage.prompt;
+          session.meta.usage.completion += usage.completion;
+          persist();
         } catch (e: any) {
           if (e.name === "InterruptedError" || e.message === "Interrupted") {
             ui.showInterrupted();

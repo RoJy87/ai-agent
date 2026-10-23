@@ -39,8 +39,10 @@ stdin (readline, ui/console.ts)
 | `src/core/streaming.ts` | аккумулятор чанков, сборка tool_calls, фолбэк-парсер | разбор ответа модели |
 | `src/core/history.ts` | история сообщений, обрезка старых обменов, сжатие `write_file` | контекст, компакция |
 | `src/core/mcp.ts` | запуск MCP-серверов по stdio, список тулов, вызов | MCP-поведение |
+| `src/core/session.ts` | сохранение/загрузка сессий (`~/.local/share/ai-assistant/sessions`) | формат сессии, `/resume` |
 | `src/tools/definitions.ts` | JSON-схемы тулов + реестр имя→функция | новый инструмент |
 | `src/tools/*.ts` | реализации инструментов | поведение инструмента |
+| `src/tools/diff.ts` | компактная разница «до/после» для правок файлов | формат diff-вывода |
 | `src/prompts/system.ts` | системный промпт | правила для модели |
 | `src/ui/console.ts` | весь ввод/вывод, стриминг, Ctrl+C, статусы | UX терминала |
 | `src/test_connection.ts` | проверка endpoint: модели, ответ, function calling | диагностика провайдера |
@@ -77,9 +79,15 @@ stdin (readline, ui/console.ts)
 
 ## Данные на диске
 
-Проект ничего не пишет за пределами рабочей директории (`--path`), которую получают
-`tools/filesystem.ts` и `tools/terminal.ts` через `setWorkingDir`. Истории сессий пока нет —
-она в памяти процесса и теряется при выходе (P2: автосейв).
+| Что | Где |
+| --- | --- |
+| Конфиг | `~/.config/ai-assistant/config.json` (или `--config` / `AI_ASSISTANT_CONFIG`) |
+| Сессии | `~/.local/share/ai-assistant/sessions/<id>.json` (автосейв после каждого хода) |
+| Правки файлов проекта | только в рабочей директории `--path` |
+
+Рабочую директорию получают `tools/filesystem.ts` и `tools/terminal.ts` через `setWorkingDir`.
+Стек отката (`/undo`) живёт в памяти процесса; сессии хранят сообщения, метаданные, число ходов
+и суммарные токены. При `XDG_CONFIG_HOME`/`XDG_DATA_HOME` пути сдвигаются соответственно.
 
 ## Тесты
 

@@ -9,15 +9,28 @@ export interface ToolCall {
   };
 }
 
+export interface TokenUsage {
+  prompt: number;
+  completion: number;
+}
+
 export class StreamAccumulator {
   text = "";
   toolCalls: ToolCall[] = [];
+  usage: TokenUsage | null = null;
 
   private _argBuffers = new Map<number, string>();
   private _tcIds = new Map<number, string>();
   private _tcNames = new Map<number, string>();
 
   processChunk(chunk: ChatCompletionChunk): string | null {
+    // usage приходит последним чанком с пустым choices — забираем до проверки delta
+    const usage = (chunk as { usage?: { prompt_tokens?: number; completion_tokens?: number } })
+      .usage;
+    if (usage) {
+      this.usage = { prompt: usage.prompt_tokens ?? 0, completion: usage.completion_tokens ?? 0 };
+    }
+
     const choice = chunk.choices[0];
     if (!choice?.delta) return null;
 

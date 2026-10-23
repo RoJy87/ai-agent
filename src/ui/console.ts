@@ -81,15 +81,35 @@ export class UI {
     console.log(chalk.yellow(`  ${message}`));
   }
 
-  getUserInput(): Promise<string> {
+  /** Один вопрос readline. Отдельно от getUserInput, чтобы не плодить обработчики close. */
+  private ask(prompt: string): Promise<string> {
     return new Promise((resolve, reject) => {
       this._closeReject = reject;
-      console.log();
-      this.rl.question(chalk.bold.cyan("> "), (answer) => {
+      this.rl.question(prompt, (answer) => {
         this._closeReject = null;
         resolve(answer);
       });
     });
+  }
+
+  /**
+   * Строка, оканчивающаяся на `\`, продолжается на следующей — так вставляются
+   * многострочные куски кода без heredoc-магии.
+   */
+  async getUserInput(): Promise<string> {
+    console.log();
+    let line = await this.ask(chalk.bold.cyan("> "));
+    if (!line.trimEnd().endsWith("\\")) return line;
+
+    let acc = line.replace(/\\\s*$/, "") + "\n";
+    while (true) {
+      line = await this.ask(chalk.bold.cyan("… "));
+      if (line.trimEnd().endsWith("\\")) {
+        acc += line.replace(/\\\s*$/, "") + "\n";
+        continue;
+      }
+      return acc + line;
+    }
   }
 
   // ── Стриминг ────────────────────────────────────────────────────────
@@ -155,7 +175,14 @@ export class UI {
         console.log(chalk.dim(`  ${line}`));
       }
     } else if (["write_file", "edit_file", "replace_lines", "insert_lines"].includes(name)) {
-      console.log(chalk.green("  ✓") + " Готово");
+      const [head, ...rest] = result.split("\n");
+      console.log(chalk.green("  ✓") + " " + head);
+      for (const line of rest) {
+        if (line.startsWith("@@")) console.log(chalk.dim(`  ${line}`));
+        else if (line.startsWith("+")) console.log(chalk.green(`  ${line}`));
+        else if (line.startsWith("-")) console.log(chalk.red(`  ${line}`));
+        else if (line.trim()) console.log(chalk.dim(`  ${line}`));
+      }
     }
   }
 
@@ -171,6 +198,48 @@ export class UI {
 
   showGoodbye(): void {
     console.log(chalk.dim("\nДо свидания."));
+  }
+
+  showUsage(usage: { prompt: number; completion: number }): void {
+    if (!usage.prompt && !usage.completion) return;
+    const total = usage.prompt + usage.completion;
+    console.log(
+      chalk.dim(`  токены: вход ${usage.prompt} / выход ${usage.completion} / всего ${total}`),
+    );
+  }
+
+  showHelp(): void {
+    const rows: [string, string][] = [
+      ["/help", "эта справка"],
+      ["/model [имя]", "показать или сменить модель"],
+      ["/profile [имя]", "показать или сменить профиль (light/medium/heavy)"],
+      ["/sessions", "последние сохранённые сессии"],
+      ["/resume [id]", "продолжить сессию (без id — последнюю)"],
+      ["/undo", "откатить последнюю правку файла"],
+      ["/usage, /cost", "токены за сессию"],
+      ["/clear", "очистить историю"],
+      ["/exit, /quit", "выход"],
+    ];
+    console.log();
+    console.log(chalk.bold("  Команды:"));
+    for (const [cmd, desc] of rows) {
+      console.log(`    ${chalk.cyan(cmd.padEnd(16))} ${chalk.dim(desc)}`);
+    }
+    console.log(chalk.dim("  Многострочный ввод: строка, оканчивающаяся на \\"));
+    console.log(chalk.dim("  Ctrl+C — прервать ход модели, дважды вне хода — выход"));
+  }
+
+  showSessions(sessions: { id: string; updatedAt: number; turns: number }[]): void {
+    if (sessions.length === 0) {
+      console.log(chalk.dim("  Сохранённых сессий нет"));
+      return;
+    }
+    console.log();
+    console.log(chalk.bold("  Сессии (свежие сверху):"));
+    for (const s of sessions) {
+      const when = new Date(s.updatedAt).toLocaleString("ru-RU");
+      console.log(`    ${chalk.cyan(s.id)}  ${chalk.dim(`${when}, ходов: ${s.turns}`)}`);
+    }
   }
 
   showCleared(): void {

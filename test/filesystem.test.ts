@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   setWorkingDir,
+  undoLastFileEdit,
   toolEditFile,
   toolInsertLines,
   toolListFiles,
@@ -92,5 +93,41 @@ describe("filesystem: обход директорий", () => {
 
   it("list_files возвращает ошибку на несуществующую директорию", () => {
     expect(toolListFiles("нет-такой")).toContain("Ошибка: директория не найдена");
+  });
+});
+
+describe("filesystem: откат правок", () => {
+  it("undo удаляет созданный файл", () => {
+    toolWriteFile("undo-new.ts", "const a = 1;\n");
+    expect(toolReadFile("undo-new.ts")).toContain("const a = 1;");
+
+    expect(undoLastFileEdit()).toContain("удалён созданный файл");
+    expect(toolReadFile("undo-new.ts")).toContain("Ошибка: файл не найден");
+  });
+
+  it("undo возвращает прежнее содержимое", () => {
+    toolWriteFile("undo-edit.ts", "before\n");
+    toolWriteFile("undo-edit.ts", "after\n");
+
+    expect(undoLastFileEdit()).toContain("восстановлено");
+    expect(toolReadFile("undo-edit.ts")).toBe("1\tbefore\n2\t");
+  });
+
+  it("undo по edit_file тоже работает", () => {
+    toolWriteFile("undo-match.ts", "let x = 1;\n");
+    toolEditFile("undo-match.ts", "let x = 1;", "let x = 2;");
+    undoLastFileEdit();
+
+    expect(toolReadFile("undo-match.ts")).toContain("let x = 1;");
+  });
+
+  it("откатывать нечего — понятное сообщение", () => {
+    for (let i = 0; i < 40; i++) undoLastFileEdit(); // вычерпываем стек до конца
+    expect(undoLastFileEdit()).toContain("Откатывать нечего");
+  });
+
+  it("результат write_file содержит diff-статистику", () => {
+    const result = toolWriteFile("stat.ts", "a\nb\n");
+    expect(result).toContain("+3 -0");
   });
 });
