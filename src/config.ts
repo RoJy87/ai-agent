@@ -1,12 +1,7 @@
-import { homedir } from "os";
-import { join } from "path";
-
-// LM Studio API
-export const LM_STUDIO_BASE_URL = "http://localhost:1234/v1";
-export const LM_STUDIO_API_KEY = "lm-studio";
-
-// Папка куда будут создаваться проекты
-export const PROJECTS_ROOT = join(homedir(), "projects");
+/**
+ * Значения по умолчанию. Здесь только данные — никакой логики слияния.
+ * Разрешение конфига (файл → env → флаги) живёт в `core/config.ts`.
+ */
 
 // ── Профили моделей ─────────────────────────────────────────────────────────
 
@@ -20,7 +15,7 @@ export interface ModelProfile {
   truncate_command_output: number;
 }
 
-export const MODEL_PROFILES: Record<string, ModelProfile> = {
+export const DEFAULT_PROFILES: Record<string, ModelProfile> = {
   light: {
     model: "qwen2.5-coder-14b-instruct",
     context_window: 8192,
@@ -50,13 +45,6 @@ export const MODEL_PROFILES: Record<string, ModelProfile> = {
   },
 };
 
-export const DEFAULT_PROFILE = "medium";
-
-// ── Параметры agentic loop ─────────────────────────────────────────────────
-
-export const MAX_TOOL_ROUNDS = 25;
-export const STREAM_RESPONSES = true;
-
 // ── MCP серверы ─────────────────────────────────────────────────────────────
 
 export interface MCPServerConfig {
@@ -65,10 +53,38 @@ export interface MCPServerConfig {
   args: string[];
 }
 
-export const MCP_SERVERS: MCPServerConfig[] = [
+export const DEFAULT_MCP_SERVERS: MCPServerConfig[] = [
   {
     name: "context7",
     command: "npx",
     args: ["-y", "@upstash/context7-mcp@latest"],
   },
 ];
+
+// ── Полный конфиг ───────────────────────────────────────────────────────────
+
+export interface AppConfig {
+  /** OpenAI-совместимый endpoint: LM Studio, Ollama, vLLM, облако. */
+  baseUrl: string;
+  /** Для локальных серверов значение не проверяется, для облака — реальный ключ. */
+  apiKey: string;
+  /** Имя активного профиля из `profiles`. */
+  profile: string;
+  /** Переопределяет модель активного профиля (флаг --model / AI_ASSISTANT_MODEL). */
+  model?: string;
+  maxToolRounds: number;
+  stream: boolean;
+  profiles: Record<string, ModelProfile>;
+  mcpServers: MCPServerConfig[];
+}
+
+export const DEFAULT_MODEL_PROFILES = DEFAULT_PROFILES;
+export const DEFAULT_CONFIG: AppConfig = {
+  baseUrl: "http://localhost:1234/v1",
+  apiKey: "lm-studio",
+  profile: "medium",
+  maxToolRounds: 25,
+  stream: true,
+  profiles: DEFAULT_PROFILES,
+  mcpServers: DEFAULT_MCP_SERVERS,
+};

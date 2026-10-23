@@ -63,33 +63,65 @@ ai --path ~/other/project # в другой папке
 
 Чтобы убрать: `npm unlink -g ai-assistant`
 
-## Настройка LM Studio
+## Провайдеры и конфиг
 
-1. Скачай и запусти [LM Studio](https://lmstudio.ai/)
-2. Загрузи модель (рекомендуется **Qwen 2.5 Coder 32B Instruct**)
-3. **Local Server** → **Start Server**
-4. Проверь соединение:
+Работает с любым OpenAI-совместимым endpoint: LM Studio, Ollama, vLLM, облачные API.
 
-```bash
-npm run test:connection
-```
+| Провайдер | baseUrl | apiKey |
+| --- | --- | --- |
+| LM Studio | `http://localhost:1234/v1` | любой (`lm-studio`) |
+| Ollama | `http://localhost:11434/v1` | любой (`ollama`) |
+| Облако | `https://<host>/v1` | реальный ключ (только из env/файла) |
 
-5. Скопируй имя модели в `src/config.ts` (в нужный профиль):
+Приоритет настроек: **флаги CLI → переменные окружения → файл конфига → дефолты**.
 
-```typescript
-MODEL_PROFILES: {
-  light: {
-    model: "qwen2.5-coder-14b-instruct",  // ← имя из LM Studio
-    ...
+### Файл конфига
+
+`~/.config/ai-assistant/config.json` (или путь из `--config` / `AI_ASSISTANT_CONFIG`).
+Все поля необязательные — чего нет, берётся из дефолтов:
+
+```json
+{
+  "baseUrl": "http://localhost:11434/v1",
+  "apiKey": "ollama",
+  "profile": "medium",
+  "model": "qwen2.5-coder:14b",
+  "maxToolRounds": 25,
+  "stream": true,
+  "profiles": {
+    "medium": { "model": "qwen2.5-coder:14b", "max_tokens": 4096 }
   },
+  "mcpServers": [
+    { "name": "context7", "command": "npx", "args": ["-y", "@upstash/context7-mcp@latest"] }
+  ]
 }
 ```
 
-6. Пересобери после изменения конфига:
+### Переменные окружения
+
+`AI_ASSISTANT_BASE_URL`, `AI_ASSISTANT_API_KEY`, `AI_ASSISTANT_PROFILE`, `AI_ASSISTANT_MODEL`,
+`AI_ASSISTANT_MAX_ROUNDS`, `AI_ASSISTANT_STREAM`, `AI_ASSISTANT_CONFIG` (путь к файлу).
+
+### Флаги
+
+`--base-url <url>`, `--profile <name>`, `--model <name>`, `--config <path>`,
+`--max-rounds <n>`, `--no-mcp`. `--model` переопределяет модель профиля, его лимиты остаются.
+
+### Быстрый старт с LM Studio
+
+1. Скачай и запусти [LM Studio](https://lmstudio.ai/), загрузи модель, **Local Server → Start Server**.
+2. Проверь соединение: `npm run test:connection`.
+3. Имя модели из вывода положи в конфиг: `{ "model": "..." }` — пересборка не нужна.
+
+### Быстрый старт с Ollama
 
 ```bash
-npm run build
+ollama serve
+ollama pull qwen2.5-coder:14b
+ai --base-url http://localhost:11434/v1 --model qwen2.5-coder:14b
 ```
+
+Если модель из конфига не найдена на endpoint, агент покажет список доступных и возьмёт первую.
 
 ## Запуск
 
@@ -169,51 +201,53 @@ npm run dev
 
 ## MCP-серверы
 
-Настройка в `src/config.ts`:
+Список серверов — в конфиге (`mcpServers`), по умолчанию Context7:
 
-```typescript
-export const MCP_SERVERS: MCPServerConfig[] = [
-  {
-    name: "context7",
-    command: "npx",
-    args: ["-y", "@upstash/context7-mcp@latest"],
-  },
-];
+```json
+{
+  "mcpServers": [
+    { "name": "context7", "command": "npx", "args": ["-y", "@upstash/context7-mcp@latest"] }
+  ]
+}
 ```
 
 Используется официальный `@modelcontextprotocol/sdk` — надёжнее чем ручной JSON-RPC.
 
-Чтобы отключить: `MCP_SERVERS = []`
+Отключить разово: флаг `--no-mcp`. Отключить насовсем: `"mcpServers": []` в конфиге.
 
 ## Конфигурация
 
-Все настройки в `src/config.ts`:
+Все настройки — в конфиге (файл / env / флаги, см. «Провайдеры и конфиг»).
+Дефолты собраны в `src/config.ts`:
 
-| Параметр             | Описание                 | По умолчанию               |
-| -------------------- | ------------------------ | -------------------------- |
-| `LM_STUDIO_BASE_URL` | Адрес LM Studio API      | `http://localhost:1234/v1` |
-| `MODEL_PROFILES`     | Профили моделей          | light / medium / heavy     |
-| `DEFAULT_PROFILE`    | Профиль по умолчанию     | `medium`                   |
-| `MAX_TOOL_ROUNDS`    | Лимит раундов tool calls | `25`                       |
-| `STREAM_RESPONSES`   | Стриминг                 | `true`                     |
-| `MCP_SERVERS`        | MCP-серверы              | Context7                   |
+| Параметр        | Описание                 | По умолчанию               |
+| --------------- | ------------------------ | -------------------------- |
+| `baseUrl`       | Адрес OpenAI-совместимого API | `http://localhost:1234/v1` |
+| `apiKey`        | Ключ (для локальных любой) | `lm-studio`              |
+| `profiles`      | Профили моделей          | light / medium / heavy     |
+| `profile`       | Профиль по умолчанию     | `medium`                   |
+| `maxToolRounds` | Лимит раундов tool calls | `25`                       |
+| `stream`        | Стриминг                 | `true`                     |
+| `mcpServers`    | MCP-серверы              | Context7                   |
 
-После изменения конфига: `npm run build`
+Менять конфиг можно без пересборки — пересборка нужна только для изменений кода.
 
 ## Структура проекта
 
 ```
 ai-assistant-ts/
   src/
-    main.ts              — точка входа, REPL
-    config.ts            — конфигурация и профили
-    test_connection.ts   — проверка LM Studio
+    main.ts              — точка входа, REPL, флаги
+    config.ts            — дефолты и типы конфига
+    test_connection.ts   — проверка endpoint (модели, ответ, function calling)
     core/
-      client.ts          — singleton OpenAI клиент
+      config.ts          — разрешение конфига (файл → env → флаги), синглтон
+      client.ts          — OpenAI клиент, список моделей endpoint-а
       loop.ts            — agentic loop (ядро)
       streaming.ts       — парсер стрим-ответов
-      history.ts         — история диалога + compaction
+      history.ts         — история диалога + обрезка
       mcp.ts             — MCP клиент (@modelcontextprotocol/sdk)
+      args.ts            — разбор/починка JSON-аргументов tool_call
     tools/
       definitions.ts     — JSON-схемы инструментов + реестр
       filesystem.ts      — чтение/запись/редактирование файлов
@@ -224,5 +258,8 @@ ai-assistant-ts/
       system.ts          — системный промпт
     ui/
       console.ts         — chalk UI (стриминг, tool calls, ввод)
+  test/                  — юнит-тесты Vitest
+  docs/                  — архитектура, состояние, роадмап
   dist/                  — скомпилированный JS (после npm run build)
 ```
+

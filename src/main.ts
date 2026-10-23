@@ -4,18 +4,19 @@
  * AI Assistant — интерактивный агентный ассистент для программирования.
  *
  * Запуск:
- *   npx ts-node src/main.ts
- *   node dist/main.js
- *   node dist/main.js --path ~/projects/myapp
- *   node dist/main.js --profile light
+ *   ai                                  # в текущей папке, дефолтный конфиг
+ *   ai --path ~/projects/app            # в контексте проекта
+ *   ai --profile light                  # профиль модели
+ *   ai --model qwen2.5-coder-32b        # модель поверх профиля
+ *   ai --base-url http://localhost:11434/v1   # Ollama вместо LM Studio
  */
 
 import { resolve } from "path";
 import { existsSync, mkdirSync } from "fs";
 import { Command } from "commander";
 
-import { DEFAULT_PROFILE, MCP_SERVERS } from "./config.js";
-import { setProfile, getProfile } from "./core/client.js";
+import { getClient, getProfile, listModels } from "./core/client.js";
+import { resolveConfig, activeProfile, setConfig, getConfig } from "./core/config.js";
 import { ConversationHistory } from "./core/history.js";
 import { runAgentTurn, interruptCurrentTurn } from "./core/loop.js";
 import { MCPManager } from "./core/mcp.js";
@@ -29,47 +30,79 @@ const program = new Command();
 
 program
   .name("ai-assistant")
-  .description("Интерактивный ассистент-программист на локальных LLM")
+  .description("Интерактивный ассистент-программист на локальных и облачных LLM")
   .option("-p, --path <path>", "Директория проекта")
   .option("--profile <name>", "Профиль модели: light / medium / heavy")
   .option("-m, --model <name>", "Имя модели (переопределяет профиль)")
+  .option("-u, --base-url <url>", "OpenAI-совместимый endpoint (LM Studio, Ollama, облако)")
+  .option("-c, --config <path>", "Путь к файлу конфига")
+  .option("--max-rounds <n>", "Лимит раундов tool calls", (v) => Number.parseInt(v, 10))
+  .option("--no-mcp", "Не поднимать MCP-серверы")
   .action(async (opts) => {
+    // ── Конфиг: дефолты < файл < env < флаги ──────────────────────────
+    let config;
+    try {
+      config = resolveConfig({
+        baseUrl: opts.baseUrl,
+        profile: opts.profile,
+        model: opts.model,
+        configPath: opts.config,
+        maxToolRounds: opts.maxRounds,
+        noMcp: opts.mcp === false,
+      });
+    } catch (e) {
+      console.error(`Ошибка конфига: ${(e as Error).message}`);
+      process.exit(1);
+    }
+    setConfig(config);
+
     // Рабочая директория
     const projectPath = resolve(opts.path || process.cwd());
     if (!existsSync(projectPath)) {
       mkdirSync(projectPath, { recursive: true });
     }
 
-    // Профиль модели
-    const profileName = opts.profile || DEFAULT_PROFILE;
-    setProfile(profileName, opts.model);
-    const activeProfile = getProfile();
-
-    // Устанавливаем рабочую директорию для инструментов
     fsSetWorkingDir(projectPath);
     termSetWorkingDir(projectPath);
 
     const ui = new UI();
-    ui.showWelcome(projectPath, profileName);
+    ui.showWelcome(projectPath, config.profile);
+    ui.showEndpoint(config.baseUrl, getProfile().model);
+
+    // Модель: сверяем с тем, что реально отдаёт endpoint (best-effort)
+    const available = await probeModels(config.model);
+    if (available.length > 0) {
+      const current = getProfile().model;
+      if (!config.model && !available.includes(current)) {
+        config.model = available[0];
+        ui.showInfo(
+          `Модель профиля '${current}' не найдена, беру первую доступную: ${available[0]}`,
+        );
+      } else if (config.model && !available.includes(config.model)) {
+        ui.showWarning(
+          `Модели '${config.model}' нет на endpoint. Доступны: ${available.join(", ")}`,
+        );
+      }
+    }
 
     // MCP серверы
     const mcpManager = new MCPManager();
-    if (MCP_SERVERS.length > 0) {
+    if (config.mcpServers.length > 0) {
       console.log();
-      await mcpManager.startServers(MCP_SERVERS);
+      await mcpManager.startServers(config.mcpServers);
 
       const mcpSchemas = await mcpManager.getToolSchemas();
       if (mcpSchemas.length > 0) {
         registerMcpTools(mcpSchemas, (name, args) => mcpManager.callTool(name, args));
       }
 
-      ui.showMcpStatus(mcpManager.connectedCount, MCP_SERVERS.length);
+      ui.showMcpStatus(mcpManager.connectedCount, config.mcpServers.length);
     }
 
     // Системный промпт и история
     const mcpToolNames = mcpManager.connectedCount > 0 ? mcpManager.getToolNames() : undefined;
     const systemPrompt = buildSystemPrompt(projectPath, mcpToolNames);
-    const history = new ConversationHistory(systemPrompt, activeProfile);
+    const history = new ConversationHistory(systemPrompt, activeProfile(getConfig()));
 
     // ── REPL ────────────────────────────────────────────────────────
 
@@ -134,5 +167,19 @@ program
       await shutdown();
     }
   });
+
+/** Список моделей endpoint-а. Недоступный endpoint — не повод падать: скажем и пойдём дальше. */
+async function probeModels(requested?: string): Promise<string[]> {
+  try {
+    getClient(); // прогреваем клиент, чтобы ошибки конфига всплыли раньше
+    return await listModels();
+  } catch (e) {
+    console.log(
+      `  ${requested ? `Модель: ${requested}` : "Список моделей недоступен"}` +
+        ` (endpoint не ответил: ${(e as Error).message})`,
+    );
+    return [];
+  }
+}
 
 program.parse();

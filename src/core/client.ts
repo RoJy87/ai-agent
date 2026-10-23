@@ -1,36 +1,30 @@
 import OpenAI from "openai";
-import {
-  LM_STUDIO_BASE_URL,
-  LM_STUDIO_API_KEY,
-  MODEL_PROFILES,
-  DEFAULT_PROFILE,
-} from "../config.js";
 import type { ModelProfile } from "../config.js";
+import { activeProfile, getConfig } from "./config.js";
 
 let _client: OpenAI | null = null;
-let _activeProfile: ModelProfile = { ...MODEL_PROFILES[DEFAULT_PROFILE] };
 
 export function getClient(): OpenAI {
   if (!_client) {
-    _client = new OpenAI({
-      baseURL: LM_STUDIO_BASE_URL,
-      apiKey: LM_STUDIO_API_KEY,
-    });
+    const { baseUrl, apiKey } = getConfig();
+    _client = new OpenAI({ baseURL: baseUrl, apiKey });
   }
   return _client;
 }
 
+/** Профиль активного хода: настройки профиля + переопределение модели. */
 export function getProfile(): ModelProfile {
-  return _activeProfile;
+  return activeProfile(getConfig());
 }
 
-export function setProfile(name?: string, model?: string): ModelProfile {
-  if (name && name in MODEL_PROFILES) {
-    _activeProfile = { ...MODEL_PROFILES[name] };
-  } else if (model) {
-    _activeProfile = { ...MODEL_PROFILES[DEFAULT_PROFILE], model };
-  } else {
-    _activeProfile = { ...MODEL_PROFILES[DEFAULT_PROFILE] };
-  }
-  return _activeProfile;
+/** Список моделей, которые отдаёт endpoint. Best-effort: сеть может быть недоступна. */
+export async function listModels(timeoutMs = 3000): Promise<string[]> {
+  const { baseUrl, apiKey } = getConfig();
+  const resp = await fetch(`${baseUrl}/models`, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} на ${baseUrl}/models`);
+  const data = (await resp.json()) as { data?: { id?: string }[] };
+  return (data.data ?? []).map((m) => m.id).filter((id): id is string => Boolean(id));
 }

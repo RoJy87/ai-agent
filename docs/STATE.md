@@ -4,7 +4,7 @@
 карта кода — `docs/ARCHITECTURE.md`, план — `docs/ROADMAP.md`.
 
 **Дата последнего обновления:** 2026-10-23
-**Этап:** P0 закрыт, следующий — P1 (конфиг без пересборки).
+**Этап:** P0 и P1 закрыты, следующий — P2 (ежедневный UX).
 
 ## Что это
 
@@ -27,9 +27,14 @@ MCP-серверы, любой OpenAI-совместимый endpoint (LM Studio
 | P0.6 CI | `.github/workflows/ci.yml` — Node 22, `npm ci` → build → lint → test |
 | P0.7 Метаданные пакета | `package.json`: license MIT, repository, keywords, `engines.node >= 20.11`; `LICENSE` |
 | P0.8 Чистая сборка | `npm run build` = `rimraf dist && tsc` |
-| Документация | `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/STATE.md` |
+| P1.1 Конфиг без пересборки | `src/core/config.ts`: файл → env → флаги, синглтон `getConfig()`; дефолты в `src/config.ts` |
+| P1.2 Флаги | `--base-url`, `--config`, `--max-rounds`, `--no-mcp` (+ прежние `--path/--profile/--model`) |
+| P1.3 `--model` больше не игнорируется | `activeProfile()` накладывает модель поверх профиля; проверено тестом и вживую |
+| P1.4 Автоподхват моделей | `listModels()` + предупреждение со списком; E2E на Ollama (`:11434`) — конфиг из файла, ответ модели без пересборки |
+| P1.5 `test_connection` на конфиге | принимает `--base-url/--model/--config`, работает с любым endpoint |
+| Документация | `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/STATE.md`, README |
 
-Гейт: `npm run verify` (build + lint + test) — зелёный на коммите P0.
+Гейт: `npm run verify` (build + lint + test) — зелёный на коммитах P0 и P1.
 
 ## Решения (ADR)
 
@@ -42,29 +47,35 @@ MCP-серверы, любой OpenAI-совместимый endpoint (LM Studio
 | 5 | Планы агента в `.hermes/` (gitignored) | репо не засоряется, план всё равно локальный |
 | 6 | AbortSignal передаётся вторым аргументом `create()`, не в body | в openai SDK `signal` — часть `RequestOptions`; в body `tsc` ругается TS2769 |
 | 7 | Прерывание подтверждается `checkInterrupted()` после цикла стрима | итератор после abort может завершиться молча — иначе нет «Прервано.» |
+| 8 | Конфиг: файл → env → флаги, всё в одном `AppConfig` | один тип на все источники; никакой магии с частичными объектами |
+| 9 | API-ключ только из env/файла, не из флага | флаг попадёт в историю shell; в конфиг-файле права 600 |
+| 10 | Профиль задаёт и модель, и лимиты; `--model` меняет только модель | лимиты контекста/усечения привязаны к размеру модели |
+| 11 | Проверка `/models` — best-effort, не блокирует старт | некоторые прокси не реализуют `/models`, падать из-за этого нельзя |
 
 ## Грабли (проверено на этой машине)
 
 - Локально Node 26, в CI Node 22 — собирать и тестировать надо так, чтобы работало на обоих
   (`engines >= 20.11`).
 - Vitest резолвит `./x.js` → `./x.ts`, поэтому импорты в тестах пишутся как в `src` (с `.js`).
-- LM Studio на этой машине не запущен; для смоука можно поднять Ollama (`http://localhost:11434/v1`,
-  OpenAI-совместимо) — но base URL пока захардкожен в `src/config.ts`, правится в P1.
+- LM Studio на этой машине не запущен, зато есть Ollama с cloud-моделями: `--base-url
+  http://localhost:11434/v1 --model glm-5.3-flash:cloud` работает без пересборки.
 - Проверка «живого» endpoint без модели: фейковый SSE-сервер на `:1234` (см. историю сессии);
   годится для проверки стриминга, abort и парсинга чанков.
+- ESLint 10 добавил `preserve-caught-error`: `throw new Error(msg)` внутри `catch` требует
+  `{ cause: e }`, иначе линт красный.
 
 ## Как продолжить
 
 ```bash
 npm install
 npm run verify            # build + lint + test — должен быть зелёный
-npm run test:connection   # если поднят LM Studio/Ollama
-node dist/main.js --path ~/projects/<какой-нибудь>
+npm run test:connection -- --base-url http://localhost:11434/v1
+node dist/main.js -c ~/.config/ai-assistant/config.json --path ~/projects/<проект>
 ```
 
-Дальше по плану — **P1**: конфиг из env + `~/.config/ai-assistant/config.json`, флаги
-`--base-url`/`--model`, приоритет «флаг > env > файл > дефолт», автоподхват моделей с endpoint,
-починка `--profile X --model Y`. Детали — `docs/ROADMAP.md`.
+Дальше по плану — **P2**: `/help`, `/model` (смена модели на ходу), автосейв сессий +
+`/sessions` `/resume`, `/undo` последней правки, счётчик токенов, многострочный ввод,
+diff-превью перед записью. Детали — `docs/ROADMAP.md`.
 
 ## Открытые вопросы
 

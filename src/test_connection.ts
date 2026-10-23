@@ -1,51 +1,74 @@
 /**
- * Проверка соединения с LM Studio и поддержки function calling.
+ * Проверка endpoint-а: список моделей, ответ модели, поддержка function calling.
  *
  *   npm run test:connection
+ *   npm run test:connection -- --base-url http://localhost:11434/v1
+ *
+ * Конфиг берётся оттуда же, откуда у агента: файл → env → флаги.
  */
 
-import { LM_STUDIO_BASE_URL } from "./config.js";
+import { Command } from "commander";
+import { resolveConfig, activeProfile, setConfig } from "./core/config.js";
 
-async function checkServer(): Promise<string[]> {
-  console.log("1. Проверяю соединение с LM Studio...");
+const program = new Command()
+  .option("-u, --base-url <url>", "OpenAI-совместимый endpoint")
+  .option("-m, --model <name>", "Имя модели")
+  .option("-c, --config <path>", "Путь к файлу конфига")
+  .parse();
+
+const opts = program.opts();
+
+async function checkServer(baseUrl: string, apiKey: string): Promise<string[]> {
+  console.log("1. Проверяю соединение с endpoint...");
   try {
-    const resp = await fetch(`${LM_STUDIO_BASE_URL}/models`);
-    const data = (await resp.json()) as any;
-    const models: string[] = (data.data || []).map((m: any) => m.id);
-    if (models.length > 0) {
-      console.log("   ✓ Сервер работает");
-      console.log("   Доступные модели:");
-      for (const m of models) {
-        console.log(`     → ${m}`);
-      }
-      return models;
-    } else {
-      console.log("   ✗ Сервер запущен но модели не загружены");
+    const resp = await fetch(`${baseUrl}/models`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!resp.ok) {
+      console.log(`   ✗ Endpoint ответил HTTP ${resp.status}`);
       return [];
     }
+    const data = (await resp.json()) as { data?: { id?: string }[] };
+    const models = (data.data ?? []).map((m) => m.id).filter((id): id is string => Boolean(id));
+
+    if (models.length === 0) {
+      console.log("   ✗ Сервер запущен, но модели не загружены");
+      return [];
+    }
+    console.log("   ✓ Сервер работает");
+    console.log("   Доступные модели:");
+    for (const m of models) console.log(`     → ${m}`);
+    return models;
   } catch (e: any) {
     console.log(`   ✗ Сервер недоступен: ${e.message}`);
-    console.log("     → Запусти LM Studio → Local Server → Start Server");
+    console.log("     → LM Studio: Local Server → Start Server");
+    console.log("     → Ollama: ollama serve");
     return [];
   }
 }
 
-async function checkModel(modelId: string): Promise<boolean> {
+async function checkModel(baseUrl: string, apiKey: string, modelId: string): Promise<boolean> {
   console.log(`\n2. Проверяю ответ модели '${modelId}'...`);
   try {
-    const resp = await fetch(`${LM_STUDIO_BASE_URL}/chat/completions`, {
+    const resp = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model: modelId,
         messages: [{ role: "user", content: "Ответь одним словом: работает" }],
         max_tokens: 20,
         temperature: 0,
       }),
+      signal: AbortSignal.timeout(60000),
     });
     const data = (await resp.json()) as any;
-    const answer = data.choices[0].message.content;
-    console.log(`   ✓ Модель отвечает: '${answer.trim()}'`);
+    const answer = data.choices?.[0]?.message?.content;
+    if (!answer) {
+      console.log(`   ✗ Пустой ответ: ${JSON.stringify(data).slice(0, 200)}`);
+      return false;
+    }
+    console.log(`   ✓ Модель отвечает: '${String(answer).trim()}'`);
     return true;
   } catch (e: any) {
     console.log(`   ✗ Ошибка: ${e.message}`);
@@ -53,12 +76,16 @@ async function checkModel(modelId: string): Promise<boolean> {
   }
 }
 
-async function checkFunctionCalling(modelId: string): Promise<boolean> {
+async function checkFunctionCalling(
+  baseUrl: string,
+  apiKey: string,
+  modelId: string,
+): Promise<boolean> {
   console.log("\n3. Проверяю поддержку function calling...");
   try {
-    const resp = await fetch(`${LM_STUDIO_BASE_URL}/chat/completions`, {
+    const resp = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model: modelId,
         messages: [{ role: "user", content: "Покажи файлы в текущей директории" }],
@@ -79,14 +106,14 @@ async function checkFunctionCalling(modelId: string): Promise<boolean> {
         max_tokens: 200,
         temperature: 0,
       }),
+      signal: AbortSignal.timeout(120000),
     });
     const data = (await resp.json()) as any;
-    const message = data.choices[0].message;
-    const toolCalls = message.tool_calls || [];
+    const message = data.choices?.[0]?.message ?? {};
+    const toolCalls = message.tool_calls ?? [];
 
     if (toolCalls.length > 0) {
-      const name = toolCalls[0].function?.name || "?";
-      console.log(`   ✓ Function calling работает! Модель вызвала: ${name}`);
+      console.log(`   ✓ Function calling работает! Модель вызвала: ${toolCalls[0].function?.name}`);
       return true;
     }
 
@@ -109,17 +136,34 @@ async function main() {
   console.log("=".repeat(50));
   console.log();
 
-  const models = await checkServer();
+  const config = resolveConfig({
+    baseUrl: opts.baseUrl,
+    model: opts.model,
+    configPath: opts.config,
+  });
+  setConfig(config);
+  const profile = activeProfile(config);
+  console.log(`   Endpoint: ${config.baseUrl}`);
+  console.log(`   Профиль:  ${config.profile} (модель ${profile.model})`);
+  console.log();
+
+  const models = await checkServer(config.baseUrl, config.apiKey);
   if (models.length === 0) process.exit(1);
 
-  if (!(await checkModel(models[0]))) process.exit(1);
+  const model = config.model && models.includes(config.model) ? config.model : models[0];
+  if (config.model && model !== config.model) {
+    console.log(`   ⚠ Модели '${config.model}' нет на endpoint, проверяю '${model}'`);
+  }
 
-  await checkFunctionCalling(models[0]);
+  if (!(await checkModel(config.baseUrl, config.apiKey, model))) process.exit(1);
+
+  await checkFunctionCalling(config.baseUrl, config.apiKey, model);
 
   console.log();
   console.log("=".repeat(50));
-  console.log(`Скопируй имя модели в config.ts (в нужный профиль):`);
-  console.log(`  model: "${models[0]}"`);
+  console.log("Чтобы закрепить модель, положи в конфиг:");
+  console.log(`  ~/.config/ai-assistant/config.json`);
+  console.log(`  { "model": "${model}" }`);
   console.log("=".repeat(50));
 }
 

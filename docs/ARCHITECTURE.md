@@ -5,10 +5,11 @@
 ## Поток одного хода
 
 ```
+main.ts: resolveConfig(флаги) → setConfig() → probe /models → MCPManager → buildSystemPrompt
 stdin (readline, ui/console.ts)
-  └─ main.ts: REPL, разбор /exit /clear, создание UI + MCPManager + ConversationHistory
+  └─ main.ts: REPL, разбор /exit /clear
        └─ core/loop.ts: runAgentTurn(history, ui, mcpManager)
-            ├─ core/client.ts: getClient() → OpenAI SDK на LM_STUDIO_BASE_URL, getProfile()
+            ├─ core/client.ts: getClient() → OpenAI SDK на config.baseUrl, getProfile() → активный профиль
             ├─ chat.completions.create({ stream: true, tools: TOOL_SCHEMAS })
             ├─ core/streaming.ts: StreamAccumulator собирает текст и tool_calls из чанков
             ├─ tools/definitions.ts: TOOL_REGISTRY → выбранный инструмент
@@ -29,10 +30,12 @@ stdin (readline, ui/console.ts)
 
 | Файл | Ответственность | Когда трогать |
 | --- | --- | --- |
-| `src/main.ts` | точка входа, флаги commander, REPL-цикл, регистрация MCP | новый флаг/команда REPL |
-| `src/config.ts` | все настройки и профили моделей (пока хардкод) | новый параметр, профиль, MCP-сервер |
-| `src/core/client.ts` | singleton OpenAI-клиента + активный профиль | смена транспорта/провайдера |
+| `src/main.ts` | точка входа, флаги commander, REPL-цикл, регистрация MCP, проверка модели на endpoint | новый флаг/команда REPL |
+| `src/config.ts` | дефолты и типы: профили, MCP-серверы, `AppConfig` | новый параметр по умолчанию |
+| `src/core/config.ts` | разрешение конфига (файл → env → флаги), валидация, синглтон `getConfig()` | новый источник настроек |
+| `src/core/client.ts` | OpenAI-клиент из конфига, `listModels()` | смена транспорта/провайдера |
 | `src/core/loop.ts` | агентный цикл, стриминг/нестриминг, исполнение тулов, прерывание | логика хода, лимиты, ретраи |
+| `src/core/args.ts` | разбор и починка JSON-аргументов tool_call | разбор аргументов |
 | `src/core/streaming.ts` | аккумулятор чанков, сборка tool_calls, фолбэк-парсер | разбор ответа модели |
 | `src/core/history.ts` | история сообщений, обрезка старых обменов, сжатие `write_file` | контекст, компакция |
 | `src/core/mcp.ts` | запуск MCP-серверов по stdio, список тулов, вызов | MCP-поведение |
@@ -56,16 +59,21 @@ stdin (readline, ui/console.ts)
 
 ## Как подключить провайдера (LM Studio / Ollama / облако)
 
-Все они OpenAI-совместимы, поэтому код один — различается только `baseURL`, `apiKey` и имя модели.
-Сейчас это константы в `src/config.ts` (менять = править TS и пересобирать).
-Целевое состояние (P1): конфиг из env + `~/.config/ai-assistant/config.json`, флаги
-`--base-url` / `--model`, проверка доступных моделей при старте.
+Все они OpenAI-совместимы, поэтому код один — различается только `baseUrl`, `apiKey` и модель.
+Настройки разрешаются в `src/core/config.ts` с приоритетом
+**флаги CLI → env → `~/.config/ai-assistant/config.json` → дефолты** и кладутся в синглтон
+`getConfig()`, откуда их читают клиент, цикл и main.
 
-| Провайдер | baseURL | apiKey |
+| Провайдер | baseUrl | apiKey |
 | --- | --- | --- |
 | LM Studio | `http://localhost:1234/v1` | любой (`lm-studio`) |
 | Ollama | `http://localhost:11434/v1` | любой (`ollama`) |
-| OpenAI-совместимое облако | `https://<host>/v1` | реальный ключ (только из env) |
+| OpenAI-совместимое облако | `https://<host>/v1` | реальный ключ (только из env/файла) |
+
+При старте `main.ts` делает best-effort `GET /models`: если модели из конфига нет в списке —
+предупреждает и показывает доступные; если модель не задана и endpoint что-то вернул — берёт первую.
+Недоступный endpoint не роняет процесс: агент просто идёт с конфигом и падает уже на первом ходе
+с понятной ошибкой соединения.
 
 ## Данные на диске
 

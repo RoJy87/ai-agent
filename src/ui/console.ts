@@ -67,6 +67,20 @@ export class UI {
     );
   }
 
+  /** Куда и к какой модели идём — первое, что нужно видеть при проблемах с провайдером. */
+  showEndpoint(baseUrl: string, model: string): void {
+    console.log(chalk.cyan("│") + chalk.dim(` Endpoint: ${baseUrl}`));
+    console.log(chalk.cyan("│") + chalk.dim(` Модель:   ${model}`));
+  }
+
+  showInfo(message: string): void {
+    console.log(chalk.dim(`  ${message}`));
+  }
+
+  showWarning(message: string): void {
+    console.log(chalk.yellow(`  ${message}`));
+  }
+
   getUserInput(): Promise<string> {
     return new Promise((resolve, reject) => {
       this._closeReject = reject;

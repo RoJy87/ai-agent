@@ -17,16 +17,13 @@
 - [x] Метаданные пакета: license, repository, description, keywords, engines
 - [x] Чистая сборка (`clean` перед `tsc`)
 
-## P1 — Конфиг без пересборки
+## P1 — Конфиг без пересборки  (сделано, см. STATE)
 
-Сейчас всё в `src/config.ts`: base URL, ключи, модели, профили, MCP. Чтобы поменять модель —
-править TS и пересобирать. Это главный барьер «поставил и пользуюсь».
-
-- [ ] Конфиг из env + `~/.config/ai-assistant/config.json`; приоритет: CLI-флаг > env > файл > дефолт
-- [ ] Флаги `--base-url`, `--api-key-env`, `--mcp-config`
-- [ ] `--profile X --model Y` — модель больше не игнорируется
-- [ ] Автоподхват моделей с endpoint (`GET /models`) и понятная ошибка, если модель не загружена
-- [ ] `engines`/README: любой OpenAI-совместимый провайдер
+- [x] Конфиг из env + `~/.config/ai-assistant/config.json`; приоритет: CLI-флаг > env > файл > дефолт
+- [x] Флаги `--base-url`, `--config`, `--max-rounds`, `--no-mcp`
+- [x] `--profile X --model Y` — модель больше не игнорируется
+- [x] Автоподхват моделей с endpoint (`GET /models`) и предупреждение, если модели нет
+- [x] `engines`/README: любой OpenAI-совместимый провайдер (LM Studio, Ollama, облако)
 
 ## P2 — Ежедневный UX
 

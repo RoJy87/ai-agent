@@ -4,7 +4,7 @@ import { ConversationHistory } from "./history.js";
 import { MCPManager } from "./mcp.js";
 import { parseArguments } from "./args.js";
 import { TOOL_SCHEMAS, TOOL_REGISTRY } from "../tools/definitions.js";
-import { MAX_TOOL_ROUNDS, STREAM_RESPONSES } from "../config.js";
+import { getConfig } from "./config.js";
 import { UI } from "../ui/console.js";
 import type { ChatCompletionTool } from "openai/resources/chat/completions.js";
 
@@ -79,9 +79,10 @@ async function runStreamingTurn(
 ): Promise<void> {
   const client = getClient();
   const profile = getProfile();
+  const { maxToolRounds } = getConfig();
   let rounds = 0;
 
-  while (rounds < MAX_TOOL_ROUNDS) {
+  while (rounds < maxToolRounds) {
     rounds++;
     checkInterrupted();
 
@@ -135,7 +136,7 @@ async function runStreamingTurn(
     }
   }
 
-  if (rounds >= MAX_TOOL_ROUNDS) {
+  if (rounds >= maxToolRounds) {
     ui.showToolRoundsLimit();
   }
 }
@@ -148,9 +149,10 @@ async function runNonStreamingTurn(
 ): Promise<void> {
   const client = getClient();
   const profile = getProfile();
+  const { maxToolRounds } = getConfig();
   let rounds = 0;
 
-  while (rounds < MAX_TOOL_ROUNDS) {
+  while (rounds < maxToolRounds) {
     rounds++;
     checkInterrupted();
 
@@ -193,7 +195,7 @@ async function runNonStreamingTurn(
     }
   }
 
-  if (rounds >= MAX_TOOL_ROUNDS) {
+  if (rounds >= maxToolRounds) {
     ui.showToolRoundsLimit();
   }
 }
@@ -208,7 +210,7 @@ export async function runAgentTurn(
   try {
     const allSchemas = [...TOOL_SCHEMAS];
 
-    if (STREAM_RESPONSES) {
+    if (getConfig().stream) {
       await runStreamingTurn(history, ui, allSchemas, mcpManager);
     } else {
       await runNonStreamingTurn(history, ui, allSchemas, mcpManager);
